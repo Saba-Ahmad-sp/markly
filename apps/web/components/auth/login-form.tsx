@@ -77,9 +77,14 @@ export function LoginForm({
   }, [next, router]);
 
   // ---------------------------------------------------------------- Google One Tap (FedCM)
+  // Prompt at most once per page: React runs effects twice in dev and the script's onLoad can race the
+  // effect. A second prompt (or a cancel right after the first) makes Google log FedCM AbortError/NetworkError.
+  const prompted = useRef(false);
+  const mounted = useRef(false);
   const initOneTap = useCallback(async () => {
     const gid = window.google?.accounts.id;
-    if (!gid || !googleClientId) return;
+    if (!gid || !googleClientId || prompted.current) return;
+    prompted.current = true;
     const nonce = crypto.randomUUID();
     gid.initialize({
       client_id: googleClientId,
@@ -98,8 +103,15 @@ export function LoginForm({
   }, [googleClientId, supabase, done]);
 
   useEffect(() => {
+    mounted.current = true;
     if (window.google?.accounts.id) void initOneTap();
-    return () => window.google?.accounts.id.cancel();
+    return () => {
+      mounted.current = false;
+      // Cancel only on a real unmount (e.g. after email sign-in), not on React's dev re-run of this effect.
+      setTimeout(() => {
+        if (!mounted.current && prompted.current) window.google?.accounts.id.cancel();
+      }, 0);
+    };
   }, [initOneTap]);
 
   const googleButton = () =>
