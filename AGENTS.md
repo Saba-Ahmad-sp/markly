@@ -13,7 +13,7 @@ Keep this file short. Add a rule only when an agent made a mistake that the rule
 
 ## Hard rules (never break these)
 
-1. **Private, nothing published.** The project must stay invisible to the owner's office. Never create artifacts, shared docs, gists or any shareable page. Git is fine: commit and push only to the owner's **personal, private** GitHub repo (never a work org), and never make the repo public. The internet is fine for docs, packages and APIs. The only thing that ever becomes public is the finished website, when the owner says "deploy".
+1. **Private, nothing published.** The project must stay invisible to the owner's office. Never create artifacts, shared docs, gists or any shareable page. Git is fine: commit and push only to the owner's **personal** GitHub repo `Saba-Ahmad-sp/markly` (never a work org). The repo is **public** by the owner's choice (like their other personal projects), so never commit secrets, `.env*` files (except `.env.example`) or personal emails. The internet is fine for docs, packages and APIs. The only thing that ever becomes public is the finished website, when the owner says "deploy".
 2. **Never touch secrets.** Don't read, print or edit `.env*` files except `.env.example`. `SUPABASE_SECRET_KEY` is server-only: never import it in a file reachable from client code, and never prefix it with `NEXT_PUBLIC_`.
 3. **Schema changes only through migrations** in `supabase/migrations/`. Every table has RLS enabled, with `using` **and** `with check` policies using `(select auth.uid()) = user_id`.
 4. **Every server-side fetch of a user-supplied URL goes through `lib/extract/safe-fetch.ts`.** No raw `fetch(userUrl)` anywhere.
