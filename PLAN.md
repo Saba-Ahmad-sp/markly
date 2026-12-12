@@ -512,6 +512,7 @@ Each milestone gets its own Claude session: plan mode → implement → verify �
 ### M9: Ship
 
 - **Only on the owner's explicit go-ahead.** Hosting provider to be decided then (Vercel, or self-host), plus Supabase production, env vars, auth redirect URLs, cron and backups. The owner chooses whether to add error monitoring.
+- **Google branding:** in Google Auth Platform → Branding, add the Markly logo, the live home page, privacy policy and terms URLs and the authorized domain, then submit for brand verification (free, a few days). Until then Google's consent screen and its "You shared some Google Account data" email show `<project-ref>.supabase.co` instead of "Markly". Optional: a Supabase custom domain (paid) so the callback itself is on Markly's domain.
 - **Done when:** the production URL works end-to-end on desktop and Android.
 
 ### Later
