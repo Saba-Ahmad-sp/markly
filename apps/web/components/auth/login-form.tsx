@@ -103,20 +103,20 @@ export function LoginForm({
     formArea.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, [step]);
 
-  // ---------------------------------------------------------------- Google (One Tap + popup button)
-  // Initialise and prompt at most once per page: React runs effects twice in dev and the script's onLoad can
-  // race the effect. A second prompt (or a cancel right after the first) makes Google log FedCM errors.
-  const prompted = useRef(false);
-  const mounted = useRef(false);
+  // ---------------------------------------------------------------- Google (popup button)
+  // Google's rendered button already personalises itself ("Continue as Saba", photo, email) when the
+  // browser is signed in to Google, so we don't also run the One Tap prompt: two FedCM requests on one
+  // page made Google cancel one and log AbortError/NetworkError. Initialise once per page (React runs
+  // effects twice in dev, and the script's onLoad can race the effect).
+  const initialised = useRef(false);
   const initGoogle = useCallback(async () => {
     const gid = window.google?.accounts.id;
-    if (!gid || !googleClientId || prompted.current) return;
-    prompted.current = true;
+    if (!gid || !googleClientId || initialised.current) return;
+    initialised.current = true;
     const nonce = crypto.randomUUID();
     gid.initialize({
       client_id: googleClientId,
       nonce: await sha256(nonce),
-      use_fedcm_for_prompt: true,
       itp_support: true,
       auto_select: false,
       context: "signin",
@@ -128,19 +128,10 @@ export function LoginForm({
       },
     });
     setGisReady(true);
-    gid.prompt();
   }, [googleClientId, supabase, done]);
 
   useEffect(() => {
-    mounted.current = true;
     if (window.google?.accounts.id) void initGoogle();
-    return () => {
-      mounted.current = false;
-      // Cancel only on a real unmount (e.g. after email sign-in), not on React's dev re-run of this effect.
-      setTimeout(() => {
-        if (!mounted.current && prompted.current) window.google?.accounts.id.cancel();
-      }, 0);
-    };
   }, [initGoogle]);
 
   // Google's own button opens the account chooser in a popup ("Choose an account" or sign in to Google).
