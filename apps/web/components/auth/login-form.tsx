@@ -1,50 +1,43 @@
 "use client";
 
-import { ArrowLeft, KeyRound, Mail } from "lucide-react";
+import { ArrowLeft, KeyRound, Loader2, Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
-import { useTheme } from "next-themes";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { GoogleButton } from "@/components/auth/google-button";
+import { SigningIn } from "@/components/auth/signing-in";
 import { Button } from "@/components/ui/button";
 import { friendly, MIN_PASSWORD } from "@/lib/auth-messages";
 import { safeNext } from "@/lib/safe-next";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-interface GoogleId {
-  initialize(config: Record<string, unknown>): void;
-  prompt(): void;
-  renderButton(el: HTMLElement, opts: Record<string, unknown>): void;
-  cancel(): void;
+interface CodeResponse {
+  code?: string;
+  error?: string;
+}
+interface CodeClient {
+  requestCode(): void;
 }
 declare global {
   interface Window {
-    google?: { accounts: { id: GoogleId } };
+    google?: {
+      accounts: {
+        oauth2: {
+          initCodeClient(config: {
+            client_id: string;
+            scope: string;
+            ux_mode: "popup";
+            select_account?: boolean;
+            callback: (r: CodeResponse) => void;
+            error_callback?: (e: { type: string }) => void;
+          }): CodeClient;
+        };
+      };
+    };
   }
 }
 
-async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
-function GoogleMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
-      <path
-        fill="#4285F4"
-        d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"
-      />
-      <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8z" />
-      <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z" />
-    </svg>
-  );
-}
 
 const inputClass =
   "h-12 rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -58,14 +51,16 @@ export function LoginForm({
   initialNotice = null,
   next,
   googleClientId,
+  googlePopup,
 }: {
   initialError: string | null;
   initialNotice?: string | null;
   next: string;
   googleClientId: string;
+  /** True when the server has the Google client secret, so the popup code flow can finish. */
+  googlePopup: boolean;
 }) {
   const router = useRouter();
-  const { resolvedTheme } = useTheme();
   const supabase = useRef(createSupabaseBrowserClient()).current;
   const [error, setError] = useState<string | null>(initialError ? friendly(initialError) : null);
   const [notice, setNotice] = useState<string | null>(initialNotice);
@@ -75,14 +70,17 @@ export function LoginForm({
   const [password2, setPassword2] = useState("");
   const [step, setStep] = useState<Step>("email");
   const [pending, startTransition] = useTransition();
-  const [gisReady, setGisReady] = useState(false);
-  const googleSlot = useRef<HTMLDivElement>(null);
+  const [googlePending, setGooglePending] = useState(false);
+  // Set the moment a sign-in succeeds; the form gives way to a "Signing you in" panel until the board loads.
+  const [signingIn, setSigningIn] = useState(false);
+  const codeClient = useRef<CodeClient | null>(null);
   const formArea = useRef<HTMLDivElement>(null);
   const stepChanged = useRef(false);
   // verifyOtp(recovery) spends the code and signs in; a retry after a rejected password must skip it.
   const recoveryVerified = useRef(false);
 
   const done = useCallback(() => {
+    setSigningIn(true);
     router.replace(safeNext(next, window.location.origin));
     router.refresh();
   }, [next, router]);
@@ -103,63 +101,78 @@ export function LoginForm({
     formArea.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, [step]);
 
-  // ---------------------------------------------------------------- Google (popup button)
-  // Google's rendered button already personalises itself ("Continue as Saba", photo, email) when the
-  // browser is signed in to Google, so we don't also run the One Tap prompt: two FedCM requests on one
-  // page made Google cancel one and log AbortError/NetworkError. Initialise once per page (React runs
-  // effects twice in dev, and the script's onLoad can race the effect).
-  const initialised = useRef(false);
-  const initGoogle = useCallback(async () => {
-    const gid = window.google?.accounts.id;
-    if (!gid || !googleClientId || initialised.current) return;
-    initialised.current = true;
-    const nonce = crypto.randomUUID();
-    gid.initialize({
-      client_id: googleClientId,
-      nonce: await sha256(nonce),
-      itp_support: true,
-      auto_select: false,
-      context: "signin",
-      ux_mode: "popup",
-      callback: async ({ credential }: { credential: string }) => {
-        const { error: err } = await supabase.auth.signInWithIdToken({ provider: "google", token: credential, nonce });
-        if (err) return setError(friendly(err.message));
+  // ---------------------------------------------------------------- Google (popup, code model)
+  // Our own button opens Google's account chooser ("Choose an account to continue to Markly") in a popup.
+  // Google hands back a one-time code; /auth/google swaps it for an ID token and signs in with Supabase.
+  const finishGoogle = useCallback(
+    async (resp: CodeResponse) => {
+      setGooglePending(false);
+      if (!resp.code) {
+        if (resp.error && resp.error !== "access_denied") setError("Google sign-in didn't finish. Try again.");
+        return;
+      }
+      setError(null);
+      setSigningIn(true);
+      try {
+        const res = await fetch("/auth/google", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-requested-with": "XmlHttpRequest" },
+          body: JSON.stringify({ code: resp.code }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !json.ok) throw new Error(json.error ?? "Google sign-in didn't finish. Try again.");
         done();
+      } catch (e) {
+        setSigningIn(false);
+        setError(friendly(e instanceof Error ? e.message : String(e)));
+      }
+    },
+    [done],
+  );
+
+  const initGoogle = useCallback(() => {
+    const oauth2 = window.google?.accounts.oauth2;
+    if (!oauth2 || !googleClientId || !googlePopup || codeClient.current) return;
+    codeClient.current = oauth2.initCodeClient({
+      client_id: googleClientId,
+      scope: "openid email profile",
+      ux_mode: "popup",
+      select_account: true,
+      callback: (r) => void finishGoogle(r),
+      error_callback: (e) => {
+        setGooglePending(false);
+        if (e.type === "popup_failed_to_open")
+          setError("Your browser blocked Google's window. Allow pop-ups, then try again.");
       },
     });
-    setGisReady(true);
-  }, [googleClientId, supabase, done]);
+  }, [googleClientId, googlePopup, finishGoogle]);
 
   useEffect(() => {
-    if (window.google?.accounts.id) void initGoogle();
+    if (window.google?.accounts.oauth2) initGoogle();
   }, [initGoogle]);
-
-  // Google's own button opens the account chooser in a popup ("Choose an account" or sign in to Google).
-  useEffect(() => {
-    const el = googleSlot.current;
-    const gid = window.google?.accounts.id;
-    if (!gisReady || !el || !gid || step !== "email") return;
-    el.replaceChildren();
-    gid.renderButton(el, {
-      type: "standard",
-      theme: resolvedTheme === "dark" ? "filled_black" : "outline",
-      size: "large",
-      text: "continue_with",
-      shape: "rectangular",
-      logo_alignment: "center",
-      width: Math.min(400, Math.max(240, Math.round(el.getBoundingClientRect().width))),
-    });
-  }, [gisReady, step, resolvedTheme]);
 
   // Fallback when Google's script can't load (blocked or offline): full-page OAuth redirect.
   const googleRedirect = () =>
     startTransition(async () => {
+      setGooglePending(true);
       const { error: err } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
       });
-      if (err) setError(friendly(err.message));
+      if (err) {
+        setGooglePending(false);
+        setError(friendly(err.message));
+      }
     });
+
+  const google = () => {
+    setError(null);
+    // Must run straight from the click so the browser allows the popup.
+    if (codeClient.current) {
+      setGooglePending(true);
+      codeClient.current.requestCode();
+    } else googleRedirect();
+  };
 
   // ---------------------------------------------------------------- email code
   const cleanEmail = () => email.trim().toLowerCase();
@@ -279,180 +292,170 @@ export function LoginForm({
   return (
     <div className="mt-8" ref={formArea}>
       {googleClientId && (
-        <Script
-          src="https://accounts.google.com/gsi/client"
-          strategy="afterInteractive"
-          onLoad={() => void initGoogle()}
-        />
+        <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onLoad={initGoogle} />
       )}
 
-      {error && (
-        <p
-          role="alert"
-          className="mb-5 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
-          {error}
-        </p>
-      )}
-      {notice && !error && (
-        <p role="status" className="mb-5 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
-          {notice}
-        </p>
-      )}
-
-      {step === "email" && (
+      {signingIn ? (
+        <SigningIn />
+      ) : (
         <>
-          {googleClientId ? (
+          {error && (
+            <p
+              role="alert"
+              className="mb-5 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
+              {error}
+            </p>
+          )}
+          {notice && !error && (
+            <p role="status" className="mb-5 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
+              {notice}
+            </p>
+          )}
+
+          {step === "email" && (
             <>
-              {/* Google renders its own button here (popup account chooser). Ours shows until it's ready. */}
-              <div
-                ref={googleSlot}
-                // Google's iframe is a light document; matching color-scheme keeps its background transparent.
-                style={{ colorScheme: "light" }}
-                className={gisReady ? "flex h-12 items-center justify-center" : "hidden"}
-              />
-              {!gisReady && (
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="h-12 w-full gap-3 text-base"
-                  onClick={googleRedirect}
-                  disabled={pending}
-                >
-                  <GoogleMark /> Continue with Google
+              {googleClientId ? (
+                <>
+                  <GoogleButton onClick={google} pending={googlePending} disabled={pending} />
+                  <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+                    <span className="h-px flex-1 bg-border" /> or use your email{" "}
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                </>
+              ) : null}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sendCode();
+                }}
+                className="grid gap-3"
+              >
+                {emailField}
+                <Button type="submit" size="lg" className="h-12 gap-2 text-base" disabled={pending}>
+                  {pending ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />}{" "}
+                  {pending ? "Sending…" : "Email me a code"}
                 </Button>
-              )}
-              <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="h-px flex-1 bg-border" /> or use your email <span className="h-px flex-1 bg-border" />
-              </div>
+                <Button type="button" variant="ghost" className="h-11 gap-2" onClick={() => go("password")}>
+                  <KeyRound className="size-4" /> Sign in with a password instead
+                </Button>
+              </form>
             </>
-          ) : null}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendCode();
-            }}
-            className="grid gap-3"
-          >
-            {emailField}
-            <Button type="submit" size="lg" className="h-12 gap-2 text-base" disabled={pending}>
-              <Mail className="size-4" /> {pending ? "Sending…" : "Email me a code"}
-            </Button>
-            <Button type="button" variant="ghost" className="h-11 gap-2" onClick={() => go("password")}>
-              <KeyRound className="size-4" /> Sign in with a password instead
-            </Button>
-          </form>
+          )}
+
+          {step === "code" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                verify();
+              }}
+              className="grid gap-3"
+            >
+              <p className="text-sm text-muted-foreground">
+                We sent a sign-in code to <strong className="text-foreground">{email}</strong>. It expires in 1 hour.
+              </p>
+              {codeField("Code")}
+              <Button type="submit" size="lg" className="h-12 gap-2 text-base" disabled={pending || code.length < 6}>
+                {pending && <Loader2 className="size-4 animate-spin" />}
+                {pending ? "Checking…" : "Sign in"}
+              </Button>
+              <div className="flex items-center justify-between text-sm">
+                {backButton("Use another email", "email")}
+                <button type="button" className={linkButton} onClick={sendCode} disabled={pending}>
+                  Send a new code
+                </button>
+              </div>
+            </form>
+          )}
+
+          {step === "password" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                signInWithPassword();
+              }}
+              className="grid gap-3"
+            >
+              {emailField}
+              <label className="grid gap-1.5 text-sm font-medium">
+                Password
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <Button type="submit" size="lg" className="h-12 gap-2 text-base" disabled={pending || !password}>
+                {pending && <Loader2 className="size-4 animate-spin" />}
+                {pending ? "Signing in…" : "Sign in"}
+              </Button>
+              <div className="flex items-center justify-between text-sm">
+                {backButton("Use a code instead", "email")}
+                <button type="button" className={linkButton} onClick={sendReset} disabled={pending}>
+                  Forgot password?
+                </button>
+              </div>
+            </form>
+          )}
+
+          {step === "reset" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                resetPassword();
+              }}
+              className="grid gap-3"
+            >
+              <p className="text-sm text-muted-foreground">
+                Enter the reset code we emailed to <strong className="text-foreground">{email}</strong> and choose a new
+                password.
+              </p>
+              {codeField("Reset code")}
+              <label className="grid gap-1.5 text-sm font-medium">
+                New password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={MIN_PASSWORD}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Repeat new password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={MIN_PASSWORD}
+                  required
+                  value={password2}
+                  onChange={(e) => setPassword2(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <Button
+                type="submit"
+                size="lg"
+                className="h-12 text-base"
+                disabled={pending || code.length < 6 || !password || !password2}
+              >
+                {pending && <Loader2 className="size-4 animate-spin" />}
+                {pending ? "Saving…" : "Save password and sign in"}
+              </Button>
+              <div className="flex items-center justify-between text-sm">
+                {backButton("Back", "password")}
+                <button type="button" className={linkButton} onClick={sendReset} disabled={pending}>
+                  Send a new code
+                </button>
+              </div>
+            </form>
+          )}
         </>
-      )}
-
-      {step === "code" && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            verify();
-          }}
-          className="grid gap-3"
-        >
-          <p className="text-sm text-muted-foreground">
-            We sent a sign-in code to <strong className="text-foreground">{email}</strong>. It expires in 1 hour.
-          </p>
-          {codeField("Code")}
-          <Button type="submit" size="lg" className="h-12 text-base" disabled={pending || code.length < 6}>
-            {pending ? "Checking…" : "Sign in"}
-          </Button>
-          <div className="flex items-center justify-between text-sm">
-            {backButton("Use another email", "email")}
-            <button type="button" className={linkButton} onClick={sendCode} disabled={pending}>
-              Send a new code
-            </button>
-          </div>
-        </form>
-      )}
-
-      {step === "password" && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            signInWithPassword();
-          }}
-          className="grid gap-3"
-        >
-          {emailField}
-          <label className="grid gap-1.5 text-sm font-medium">
-            Password
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-          <Button type="submit" size="lg" className="h-12 text-base" disabled={pending || !password}>
-            {pending ? "Signing in…" : "Sign in"}
-          </Button>
-          <div className="flex items-center justify-between text-sm">
-            {backButton("Use a code instead", "email")}
-            <button type="button" className={linkButton} onClick={sendReset} disabled={pending}>
-              Forgot password?
-            </button>
-          </div>
-        </form>
-      )}
-
-      {step === "reset" && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            resetPassword();
-          }}
-          className="grid gap-3"
-        >
-          <p className="text-sm text-muted-foreground">
-            Enter the reset code we emailed to <strong className="text-foreground">{email}</strong> and choose a new
-            password.
-          </p>
-          {codeField("Reset code")}
-          <label className="grid gap-1.5 text-sm font-medium">
-            New password
-            <input
-              type="password"
-              autoComplete="new-password"
-              minLength={MIN_PASSWORD}
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">
-            Repeat new password
-            <input
-              type="password"
-              autoComplete="new-password"
-              minLength={MIN_PASSWORD}
-              required
-              value={password2}
-              onChange={(e) => setPassword2(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-          <Button
-            type="submit"
-            size="lg"
-            className="h-12 text-base"
-            disabled={pending || code.length < 6 || !password || !password2}
-          >
-            {pending ? "Saving…" : "Save password and sign in"}
-          </Button>
-          <div className="flex items-center justify-between text-sm">
-            {backButton("Back", "password")}
-            <button type="button" className={linkButton} onClick={sendReset} disabled={pending}>
-              Send a new code
-            </button>
-          </div>
-        </form>
       )}
     </div>
   );

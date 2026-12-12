@@ -100,6 +100,8 @@ test("Ctrl Shift V asks which collection to save into", async ({ page }) => {
   const target = `Design ${uniq()}`;
   await createCollection(page, target);
   await page.goto("/inbox");
+  // Wait for the board itself, not the loading skeleton, before using its shortcuts.
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
   await page.keyboard.down("Control");
   await page.keyboard.down("Shift");
   await page.keyboard.press("KeyV");

@@ -41,6 +41,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
               initialNotice={notice}
               next={next}
               googleClientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ""}
+              googlePopup={Boolean(process.env.GOOGLE_CLIENT_SECRET)}
             />
           ) : (
             <div className="mt-6 space-y-4 text-muted-foreground">

@@ -49,7 +49,8 @@ export default function PrivacyPage() {
       <h2>Deleting your data</h2>
       <p>
         Open <strong>Account → Delete account</strong>. Your account, collections, links, notes and saved thumbnails are
-        deleted for good. You can also remove Markly's access in your Google Account under "Third-party apps and services".
+        deleted for good. You can also remove Markly's access in your Google Account under "Third-party apps and
+        services".
       </p>
 
       <h2>Contact</h2>

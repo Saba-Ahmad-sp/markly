@@ -230,6 +230,19 @@
   }
 }
 
+/* "Signing you in" bar: slides while the board loads after a successful sign-in. */
+@keyframes signing-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.signing-bar {
+  animation: signing-slide 1.2s ease-in-out infinite;
+}
+
 @keyframes shimmer {
   to {
     background-position: -200% 0;
@@ -264,6 +277,11 @@
   .hero-label {
     opacity: 1;
     animation: none;
+  }
+  /* Signing-in bar: a steady half-width bar instead of sliding. */
+  .signing-bar {
+    animation: none;
+    width: 50%;
   }
   /* Show the duplicate highlight without drawing or fading it. */
   .marker-ring {
