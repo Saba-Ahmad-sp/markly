@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markly system design</title>
+<style>
+/* Local-only document: no external fonts, scripts or images.
+   Display face: Bahnschrift (ships with Windows, has a condensed width), standing in for Archivo used in the app. */
+:root{
+  --table:#F2F4F6; --surface:#FFFFFF; --ink:#1E2226; --muted:#5E666F; --line:#D6DBE0;
+  --marker:#F2B705; --marker-ink:#7A5A00; --toast-accent:#F2B705; --soft:#E6EAEE; --ok:#2F7D4F; --warn:#B3261E;
+  --display:"Bahnschrift","Archivo","DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif;
+  --body:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",sans-serif;
+  --measure:68ch;
+}
+@media (prefers-color-scheme:dark){
+  :root{--table:#141618; --surface:#1C1F22; --ink:#E8EAED; --muted:#9AA1A9; --line:#2F343A; --soft:#24282C; --marker-ink:#F2B705; --toast-accent:#7A5A00; --ok:#6CC08F; --warn:#F08A80;}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--table);color:var(--ink);font:16px/1.6 var(--body);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration-color:var(--marker);text-decoration-thickness:2px;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--marker);outline-offset:2px;border-radius:3px}
+code{font:0.9em/1 Consolas,"Cascadia Mono",ui-monospace,monospace;background:var(--soft);padding:.12em .35em;border-radius:4px}
+h1,h2,h3{font-family:var(--display);font-stretch:condensed;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(2.6rem,6vw,4.6rem);letter-spacing:-.01em}
+h2{font-size:clamp(1.9rem,3.4vw,2.6rem)}
+h3{font-size:1.3rem;margin:2rem 0 .5rem}
+p{margin:.6rem 0;max-width:var(--measure)}
+ul,ol{max-width:var(--measure);padding-left:1.2rem}
+li{margin:.25rem 0}
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+
+/* ---------- top bar / contents ---------- */
+.top{border-bottom:1px solid var(--line);background:var(--surface)}
+.top .wrap{display:flex;gap:24px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px;flex-wrap:wrap}
+.brand{font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:1.4rem;display:flex;align-items:center;gap:10px}
+.brand svg{width:26px;height:26px}
+.toc{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.92rem}
+.toc a{text-decoration:none;color:var(--muted)}
+.toc a:hover{color:var(--ink);text-decoration:underline;text-decoration-color:var(--marker)}
+
+/* ---------- hero: the product itself ---------- */
+.hero{padding:56px 0 40px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center}
+.hero p.lede{font-size:1.15rem;color:var(--muted)}
+.hero .facts{display:flex;gap:28px;flex-wrap:wrap;margin-top:22px;font-size:.95rem}
+.hero .facts b{display:block;font-family:var(--display);font-stretch:condensed;font-size:1.5rem}
+@media (max-width:900px){.hero-grid{grid-template-columns:1fr}}
+
+/* app mock */
+.app{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:grid;grid-template-columns:170px 1fr;min-height:420px;position:relative}
+.side{border-right:1px solid var(--line);padding:14px 10px;font-size:.85rem}
+.side .s-title{font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:1.05rem;padding:0 8px 10px}
+.side .item{display:flex;justify-content:space-between;padding:6px 8px;border-radius:6px;color:var(--muted)}
+.side .item.on{background:var(--soft);color:var(--ink);font-weight:600}
+.side .item.on::before{content:"";width:3px;margin-left:-8px;margin-right:5px;background:var(--marker);border-radius:2px}
+.side .item span:first-child{flex:1}
+.main{padding:14px;min-width:0}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.search{flex:1;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:.82rem;color:var(--muted);background:var(--table)}
+.kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:.72rem;color:var(--muted);background:var(--surface)}
+.chips{display:flex;gap:6px;margin-bottom:12px;font-size:.75rem}
+.chip{border:1px solid var(--line);border-radius:99px;padding:3px 10px;color:var(--muted)}
+.chip.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.sheet{columns:3 130px;column-gap:10px}
+.frame{break-inside:avoid;margin-bottom:10px;background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;position:relative}
+.thumb{aspect-ratio:16/9;position:relative}
+.frame.short .thumb{aspect-ratio:9/16}
+.dur{position:absolute;right:5px;bottom:5px;background:rgba(10,12,14,.82);color:#fff;font-size:.62rem;padding:1px 5px;border-radius:3px;font-weight:600}
+.shorts-tag{position:absolute;left:5px;top:5px;background:rgba(10,12,14,.7);color:#fff;font-size:.6rem;padding:1px 6px;border-radius:3px}
+.cap{padding:6px 8px 8px}
+.cap .t{font-size:.72rem;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cap .m{display:flex;justify-content:space-between;font-size:.62rem;color:var(--muted);margin-top:3px}
+.frame.short .cap{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff}
+.frame.short .cap .m{color:rgba(255,255,255,.75)}
+.frame.hl{outline:3px solid var(--marker);outline-offset:2px}
+.toast{position:absolute;right:14px;bottom:14px;background:var(--ink);color:var(--surface);border-radius:8px;padding:9px 12px;font-size:.75rem;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.toast b{color:var(--toast-accent)}
+.toast u{text-decoration-color:var(--marker)}
+@media (max-width:600px){.app{grid-template-columns:1fr}.side{display:none}}
+
+/* fake thumbnails (no images, all CSS) */
+.g1{background:linear-gradient(135deg,#27435c,#6c94b4 60%,#c8d9e6)}
+.g2{background:linear-gradient(160deg,#5b2d1e,#c4693f 55%,#f0c39b)}
+.g3{background:linear-gradient(200deg,#1e3a2e,#4f8a68 60%,#cfe3c8)}
+.g4{background:linear-gradient(170deg,#2b2140,#7a5aa6 55%,#e2d2f0)}
+.g5{background:linear-gradient(140deg,#3a3a3a,#8d8d8d 60%,#e8e8e8)}
+.g6{background:linear-gradient(190deg,#11324a,#2f7aa8 50%,#f4c873)}
+.g7{background:linear-gradient(150deg,#47210f,#a3542b 50%,#e9d39e)}
+.g8{background:linear-gradient(180deg,#0e2730,#2e6f73 55%,#b9e0d5)}
+
+/* marker circle (the one animated moment) */
+.marker-ring{position:absolute;pointer-events:none;overflow:visible}
+.marker-ring path{fill:none;stroke:var(--marker);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:900;stroke-dashoffset:900;animation:draw 1.1s .6s cubic-bezier(.6,.1,.3,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.marker-ring path{animation:none;stroke-dashoffset:0}}
+
+/* ---------- sections ---------- */
+section.s{padding:56px 0;border-top:1px solid var(--line)}
+.s-head{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:40px;align-items:start;margin-bottom:24px}
+.s-head p{color:var(--muted);margin-top:0}
+@media (max-width:900px){.s-head{grid-template-columns:1fr;gap:10px}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin:18px 0}
+.panel svg{width:100%;height:auto;display:block}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+@media (max-width:900px){.two,.three{grid-template-columns:1fr}}
+.note{border-left:4px solid var(--marker);padding:4px 0 4px 14px;margin:16px 0;max-width:var(--measure)}
+.note p{margin:.2rem 0}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted)}
+td:first-child{font-weight:600;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:.85rem;color:var(--muted);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:22px;height:0;border-top:2px solid var(--ink)}
+.legend i.d{border-top-style:dashed}
+.legend i.m{border-color:var(--marker);border-top-width:3px}
+
+/* SVG diagram styles (inline SVG reads these) */
+.dg text{font-family:var(--body);fill:var(--ink);font-size:13px}
+.dg .ttl{font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:16px}
+.dg .sm{font-size:11.5px;fill:var(--muted)}
+.dg .zone{fill:var(--table);stroke:var(--line);stroke-width:1.5}
+.dg .box{fill:var(--surface);stroke:var(--ink);stroke-width:1.4}
+.dg .boxm{fill:var(--surface);stroke:var(--marker);stroke-width:2.4}
+.dg .opt{fill:var(--surface);stroke:var(--muted);stroke-width:1.4;stroke-dasharray:5 4}
+.dg .ln{stroke:var(--ink);stroke-width:1.5;fill:none}
+.dg .ln.d{stroke-dasharray:6 5}
+.dg .ln.m{stroke:var(--marker);stroke-width:2.6}
+.dg .life{stroke:var(--line);stroke-width:1.5;stroke-dasharray:3 4}
+.dg .dia{fill:var(--surface);stroke:var(--ink);stroke-width:1.4}
+.dg .pill{fill:var(--ink)}
+.dg .pilltx{fill:var(--surface);font-size:12px;font-weight:600}
+.dg .ok{fill:var(--ok)} .dg .bad{fill:var(--warn)}
+.dg .mk{fill:var(--marker)}
+.dg .yes,.dg .no{font-size:11.5px;font-weight:600}
+.dg .yes{fill:var(--ok)} .dg .no{fill:var(--warn)}
+.ah{fill:var(--ink)} .ahm{fill:var(--marker)}
+
+/* design system */
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.sw{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);font-size:.85rem}
+.sw div{height:64px}
+.sw p{margin:0;padding:8px 10px}
+.sw small{color:var(--muted);display:block}
+.spec .big{font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:3rem;line-height:1}
+.spec .mid{font-family:var(--display);font-weight:600;font-size:1.4rem}
+.spec .row{display:flex;gap:20px;align-items:baseline;border-bottom:1px solid var(--line);padding:12px 0}
+.spec .row small{color:var(--muted);width:150px;flex:none}
+.states{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
+@media (max-width:900px){.states{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.states .frame .cap .t{font-size:.85rem}
+.states .frame .cap .m{font-size:.72rem}
+.states figcaption{font-size:.85rem;color:var(--muted);margin-top:8px}
+.states figure{margin:0}
+.shimmer{background:linear-gradient(100deg,#5d7d97 30%,#8fa9be 50%,#5d7d97 70%);background-size:300% 100%;animation:sh 1.6s linear infinite}
+@keyframes sh{to{background-position:-150% 0}}
+@media (prefers-reduced-motion:reduce){.shimmer{animation:none}}
+.bonebar{height:10px;border-radius:3px;background:var(--soft);margin:4px 0}
+.textcard{aspect-ratio:4/3;padding:14px;display:flex;flex-direction:column;justify-content:space-between;background:var(--soft)}
+.textcard .tt{font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:1.35rem;line-height:1.05}
+.textcard .site{font-size:.75rem;color:var(--muted);display:flex;gap:6px;align-items:center}
+.textcard .site i{width:14px;height:14px;border-radius:3px;background:var(--ink);display:inline-block}
+
+/* flows / steps */
+.steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;max-width:none;counter-reset:st}
+.steps li{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0;counter-increment:st}
+.steps li::before{content:counter(st);font-family:var(--display);font-stretch:condensed;font-weight:700;font-size:2rem;color:var(--marker-ink);display:block;line-height:1;margin-bottom:6px}
+.steps b{display:block;font-size:1.05rem;margin-bottom:4px}
+.steps p{font-size:.92rem;color:var(--muted);margin:0}
+@media (max-width:900px){.steps{grid-template-columns:1fr 1fr}}
+.timeline{list-style:none;padding:0;margin:0;max-width:none;border-left:2px solid var(--line)}
+.timeline li{position:relative;padding:4px 0 18px 24px;margin:0}
+.timeline li::before{content:"";position:absolute;left:-7px;top:9px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--ink)}
+.timeline li.core::before{background:var(--marker);border-color:var(--marker)}
+.timeline b{font-family:var(--display);font-stretch:condensed;font-size:1.15rem}
+.timeline span{display:block;color:var(--muted);font-size:.93rem;max-width:var(--measure)}
+footer{padding:40px 0 60px;color:var(--muted);font-size:.9rem;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="7" width="26" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 12l7 4-7 4z" fill="currentColor"/><path d="M5 27c7 3 18 2 23-2" fill="none" stroke="#F2B705" stroke-width="3" stroke-linecap="round"/></svg>
+      Markly system design
+    </div>
+    <nav class="toc" aria-label="Contents">
+      <a href="#architecture">Architecture</a>
+      <a href="#save">Saving a link</a>
+      <a href="#duplicates">Duplicates</a>
+      <a href="#paste">Paste rules</a>
+      <a href="#youtube">YouTube pipeline</a>
+      <a href="#data">Data model</a>
+      <a href="#security">Security</a>
+      <a href="#design">Design system</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#stack">Tech stack</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<!-- ======================= HERO ======================= -->
+<div class="hero wrap">
+  <div class="hero-grid">
+    <div>
+      <h1>Paste a link. It lands where you are.</h1>
+      <p class="lede">Markly replaces sending links to yourself on WhatsApp. Every YouTube video and Short you save becomes a frame on a light table, sorted into collections and ready to watch on your laptop.</p>
+      <p>This document explains how the web version works: the parts of the system, what happens when you paste, how thumbnails are made permanent, how the data is stored, how it looks, and the order we build it in.</p>
+      <div class="facts">
+        <div><b>Under 2 s</b>from paste to card on screen</div>
+        <div><b>YouTube first</b>videos and Shorts</div>
+        <div><b>Private</b>nothing published until you say deploy</div>
+      </div>
+    </div>
+
+    <div class="app" role="img" aria-label="Mock of the Markly dashboard: a sidebar of collections, a search bar, filter chips and a grid of video and Shorts cards. One card is circled in yellow marker with a toast saying the link already exists.">
+      <aside class="side">
+        <div class="s-title">Markly</div>
+        <div class="item"><span>Inbox</span><span>14</span></div>
+        <div class="item on"><span>Coding tutorials</span><span>42</span></div>
+        <div class="item"><span>Fitness</span><span>18</span></div>
+        <div class="item"><span>Recipes</span><span>27</span></div>
+        <div class="item"><span>Design inspiration</span><span>9</span></div>
+        <div class="item"><span>Watch this weekend</span><span>6</span></div>
+      </aside>
+      <div class="main">
+        <div class="bar"><div class="search">Search titles, channels, notes</div><span class="kbd">Ctrl K</span></div>
+        <div class="chips"><span class="chip on">All</span><span class="chip">Videos</span><span class="chip">Shorts</span><span class="chip">Other</span></div>
+        <div class="sheet" id="sheet">
+          <div class="frame"><div class="thumb g1"><span class="dur">18:42</span></div><div class="cap"><div class="t">Next.js 16 server actions in depth</div><div class="m"><span>Code Lab</span><span>2 d</span></div></div></div>
+          <div class="frame short"><div class="thumb g2"><span class="shorts-tag">Shorts</span></div><div class="cap"><div class="t">One CSS trick for perfect cards</div><div class="m"><span>pixelpush</span><span>5 h</span></div></div></div>
+          <div class="frame hl" id="dupe"><div class="thumb g6"><span class="dur">12:04</span></div><div class="cap"><div class="t">Postgres row level security explained</div><div class="m"><span>Data Talks</span><span>3 d</span></div></div></div>
+          <div class="frame"><div class="thumb g3"><span class="dur">7:15</span></div><div class="cap"><div class="t">Build a masonry grid without a library</div><div class="m"><span>Frontend Fm</span><span>1 w</span></div></div></div>
+          <div class="frame short"><div class="thumb g4"><span class="shorts-tag">Shorts</span></div><div class="cap"><div class="t">TypeScript tip in 30 seconds</div><div class="m"><span>tsdaily</span><span>1 w</span></div></div></div>
+          <div class="frame"><div class="thumb g8"><span class="dur">24:10</span></div><div class="cap"><div class="t">Supabase Realtime from scratch</div><div class="m"><span>Code Lab</span><span>2 w</span></div></div></div>
+        </div>
+      </div>
+      <div class="toast"><span><b>Link already exists</b> in Coding tutorials, saved 3 days ago</span><u>Dismiss</u></div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= ARCHITECTURE ======================= -->
+<section class="s" id="architecture">
+<div class="wrap">
+  <div class="s-head">
+    <h2>Architecture</h2>
+    <p>Four parts: the page in your browser, a Next.js server, Supabase (database, login, file storage and live updates), and the public internet, which we only read from. The server is the only part that talks to the internet, so the browser never fetches strange URLs itself.</p>
+  </div>
+  <div class="panel">
+  <svg class="dg" viewBox="0 0 1000 600" role="img" aria-labelledby="archT">
+    <title id="archT">Architecture diagram: the browser talks to the Next.js server, the server reads and writes Supabase and reads from the internet, and Supabase pushes live updates back to the browser.</title>
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker>
+      <marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahm" d="M0 0L10 5L0 10z"/></marker>
+    </defs>
+    <!-- browser -->
+    <rect class="zone" x="14" y="60" width="236" height="372" rx="12"/>
+    <text class="ttl" x="30" y="88">Your browser</text>
+    <text class="sm" x="30" y="106">Next.js page, React 19</text>
+    <rect class="box" x="30" y="122" width="204" height="44" rx="6"/><text x="44" y="149">Light-table grid</text>
+    <rect class="boxm" x="30" y="178" width="204" height="44" rx="6"/><text x="44" y="205">Paste and drop listener</text>
+    <rect class="box" x="30" y="234" width="204" height="44" rx="6"/><text x="44" y="261">Command bar (Ctrl K)</text>
+    <rect class="box" x="30" y="290" width="204" height="44" rx="6"/><text x="44" y="317">Video player modal</text>
+    <rect class="box" x="30" y="346" width="204" height="44" rx="6"/><text x="44" y="373">Realtime listener</text>
+    
+
+    <!-- server -->
+    <rect class="zone" x="330" y="60" width="300" height="330" rx="12"/>
+    <text class="ttl" x="346" y="88">Next.js 16 server</text>
+    <text class="sm" x="346" y="106">Vercel later; localhost now</text>
+    <rect class="box" x="346" y="122" width="268" height="44" rx="6"/><text x="360" y="149">proxy.ts: refreshes your login</text>
+    <rect class="boxm" x="346" y="178" width="268" height="44" rx="6"/><text x="360" y="205">Server actions: saveLinks, move…</text>
+    <rect class="box" x="346" y="234" width="268" height="44" rx="6"/><text x="360" y="261">Enricher (runs after the reply)</text>
+    <rect class="box" x="346" y="290" width="268" height="44" rx="6"/><text x="360" y="317">safeFetch + sharp (images)</text>
+    <rect class="box" x="346" y="346" width="200" height="30" rx="6"/><text x="358" y="366" class="sm">Retry: stuck links, every 5 min</text>
+
+    <!-- supabase -->
+    <rect class="zone" x="710" y="60" width="276" height="330" rx="12"/>
+    <text class="ttl" x="726" y="88">Supabase</text>
+    <text class="sm" x="726" y="106">free cloud dev project, personal account</text>
+    <rect class="box" x="726" y="122" width="244" height="44" rx="6"/><text x="740" y="149">Postgres + row level security</text>
+    <rect class="box" x="726" y="178" width="244" height="44" rx="6"/><text x="740" y="205">Auth (Google, email code)</text>
+    <rect class="box" x="726" y="234" width="244" height="44" rx="6"/><text x="740" y="261">Storage: thumbnails bucket</text>
+    <rect class="box" x="726" y="290" width="244" height="44" rx="6"/><text x="740" y="317">Realtime: row changes</text>
+
+    <!-- internet -->
+    <rect class="zone" x="330" y="462" width="656" height="124" rx="12"/>
+    <text class="ttl" x="346" y="490">Public internet (read only)</text>
+    <rect class="box" x="346" y="504" width="150" height="62" rx="6"/><text x="358" y="530">YouTube oEmbed</text><text class="sm" x="358" y="550">title, channel</text>
+    <rect class="box" x="506" y="504" width="150" height="62" rx="6"/><text x="518" y="530">i.ytimg.com</text><text class="sm" x="518" y="550">thumbnails</text>
+    <rect class="opt" x="666" y="504" width="150" height="62" rx="6"/><text x="678" y="530">YouTube Data API</text><text class="sm" x="678" y="550">optional: duration</text>
+    <rect class="box" x="826" y="504" width="146" height="62" rx="6"/><text x="838" y="530">Other sites</text><text class="sm" x="838" y="550">Open Graph tags</text>
+
+    <!-- arrows -->
+    <path class="ln m" d="M234 200 H340" marker-end="url(#am)"/>
+    <text class="sm" x="252" y="190">paste</text>
+    <path class="ln" d="M614 200 H716" marker-end="url(#a)"/>
+    <text class="sm" x="628" y="190">insert</text>
+    <path class="ln" d="M614 256 C660 256 670 256 716 256" marker-end="url(#a)"/>
+    <text class="sm" x="628" y="248">upload</text>
+    <path class="ln" d="M580 334 V496" marker-end="url(#a)"/>
+    <text class="sm" x="488" y="410">safeFetch only</text>
+    <path class="ln d" d="M848 334 V432 Q848 452 828 452 H160 Q140 452 140 432 V396" marker-end="url(#a)"/>
+    <text class="sm" x="600" y="444">live update when the thumbnail is ready</text>
+    <path class="ln d" d="M848 60 V40 Q848 30 838 30 H142 Q132 30 132 40 V56" marker-end="url(#a)"/>
+    <text class="sm" x="380" y="22">thumbnails load straight from Storage (cached)</text>
+  </svg>
+  <div class="legend"><span><i></i>request</span><span><i class="d"></i>push or read</span><span><i class="m"></i>the save path</span><span>Dashed box: optional</span></div>
+  </div>
+  <div class="note"><p><b>Why no separate Python server for now?</b> For YouTube everything is public: titles come from oEmbed and images from <code>i.ytimg.com</code>. A Python service with yt-dlp only helps with Instagram, and that needs a logged-in account. It stays as an optional add-on (milestone M8).</p></div>
+</div>
+</section>
+
+<!-- ======================= SAVE FLOW ======================= -->
+<section class="s" id="save">
+<div class="wrap">
+  <div class="s-head">
+    <h2>What happens when you paste</h2>
+    <p>Saving and fetching the thumbnail are split in two. The link is stored and shown immediately; the slow part (talking to YouTube, resizing the image) runs afterwards, and the card fills in by itself.</p>
+  </div>
+  <div class="panel">
+  <svg class="dg" viewBox="0 0 1000 640" role="img" aria-labelledby="seqT">
+    <title id="seqT">Sequence diagram of saving a link, from pressing Ctrl V to the thumbnail appearing.</title>
+    <defs>
+      <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker>
+      <marker id="bm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahm" d="M0 0L10 5L0 10z"/></marker>
+    </defs>
+    <!-- heads -->
+    <g>
+      <rect class="box" x="20" y="16" width="100" height="40" rx="6"/><text x="70" y="41" text-anchor="middle">You</text>
+      <rect class="box" x="160" y="16" width="110" height="40" rx="6"/><text x="215" y="41" text-anchor="middle">Browser</text>
+      <rect class="boxm" x="310" y="16" width="120" height="40" rx="6"/><text x="370" y="41" text-anchor="middle">Server action</text>
+      <rect class="box" x="470" y="16" width="110" height="40" rx="6"/><text x="525" y="41" text-anchor="middle">Postgres</text>
+      <rect class="box" x="620" y="16" width="110" height="40" rx="6"/><text x="675" y="41" text-anchor="middle">Enricher</text>
+      <rect class="box" x="770" y="16" width="100" height="40" rx="6"/><text x="820" y="41" text-anchor="middle">YouTube</text>
+      <rect class="box" x="900" y="16" width="86" height="40" rx="6"/><text x="943" y="41" text-anchor="middle">Storage</text>
+    </g>
+    <path class="life" d="M70 56V620 M215 56V620 M370 56V620 M525 56V620 M675 56V620 M820 56V620 M943 56V620"/>
+    <!-- messages -->
+    <path class="ln m" d="M70 96H209" marker-end="url(#bm)"/><text x="80" y="88">Ctrl V</text>
+    <rect class="boxm" x="150" y="112" width="130" height="30" rx="5"/><text x="215" y="132" text-anchor="middle" class="sm">grey card appears</text>
+    <path class="ln" d="M215 172H364" marker-end="url(#b)"/><text x="225" y="164">saveLinks(urls, collection)</text>
+    <path class="ln" d="M370 212H519" marker-end="url(#b)"/><text x="380" y="204">insert, skip if exists</text>
+    <path class="ln d" d="M525 248H376" marker-end="url(#b)"/><text x="400" y="240" class="sm">row, status pending</text>
+    <path class="ln d" d="M370 284H221" marker-end="url(#b)"/><text x="238" y="276">saved</text>
+    <text x="230" y="302" class="sm">about 150 ms after the paste</text>
+    <path class="ln" d="M370 334H669" marker-end="url(#b)"/><text x="400" y="326">after(): enrich this link</text>
+    <path class="ln" d="M675 374H814" marker-end="url(#b)"/><text x="688" y="366">oEmbed + image</text>
+    <path class="ln d" d="M820 410H681" marker-end="url(#b)"/><text x="696" y="402" class="sm">title, channel, jpg</text>
+    <rect class="box" x="610" y="426" width="130" height="30" rx="5"/><text x="675" y="446" text-anchor="middle" class="sm">resize to WebP</text>
+    <path class="ln" d="M675 486H937" marker-end="url(#b)"/><text x="760" y="478">upload thumbnail</text>
+    <path class="ln" d="M675 526H531" marker-end="url(#b)"/><text x="548" y="518">status ready</text>
+    <path class="ln d" d="M525 566H221" marker-end="url(#b)"/><text x="260" y="558">Realtime: this row changed</text>
+    <rect class="boxm" x="140" y="582" width="150" height="30" rx="5"/><text x="215" y="602" text-anchor="middle" class="sm">thumbnail fades in</text>
+  </svg>
+  </div>
+  <div class="two">
+    <div><h3>If something fails</h3><p>The row stays <code>pending</code>. A retry route re-runs the enricher on links stuck for more than five minutes, up to three times. After that the card becomes a text card with the title and site name. You never see a broken image.</p></div>
+    <div><h3>Pasting many links</h3><p>Up to 50 links in one paste are saved with a single database call. The enricher then works through them four at a time, so a big paste doesn't overload the server or YouTube.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ======================= DUPLICATES ======================= -->
+<section class="s" id="duplicates">
+<div class="wrap">
+  <div class="s-head">
+    <h2>When the link is already saved</h2>
+    <p>Markly takes you to the card you saved before and circles it in yellow marker. The same YouTube video counts as one link whether it came from <code>youtu.be</code>, <code>watch?v=</code> or <code>/shorts/</code>, because the check uses the video ID.</p>
+  </div>
+  <div class="panel">
+  <svg class="dg" viewBox="0 0 1000 400" role="img" aria-labelledby="dupT">
+    <title id="dupT">Flowchart: if the link is new it is saved; if it exists in the same collection the card is highlighted; if it exists elsewhere a toast appears, the app opens that collection, loads the page around the card and circles it.</title>
+    <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+    <rect class="boxm" x="16" y="80" width="120" height="48" rx="6"/><text x="76" y="109" text-anchor="middle">You paste</text>
+    <path class="ln" d="M136 104H186" marker-end="url(#c)"/>
+    <polygon class="dia" points="270,54 354,104 270,154 186,104"/><text x="270" y="100" text-anchor="middle">Already</text><text x="270" y="117" text-anchor="middle">saved?</text>
+    <path class="ln" d="M270 154V226" marker-end="url(#c)"/><text class="no" x="280" y="196">no</text>
+    <rect class="box" x="200" y="230" width="140" height="48" rx="6"/><text x="270" y="259" text-anchor="middle">Save as new</text>
+    <path class="ln" d="M354 104H420" marker-end="url(#c)"/><text class="yes" x="368" y="96">yes</text>
+    <polygon class="dia" points="510,54 594,104 510,154 426,104"/><text x="510" y="100" text-anchor="middle">In this</text><text x="510" y="117" text-anchor="middle">collection?</text>
+    <path class="ln" d="M510 154V226" marker-end="url(#c)"/><text class="yes" x="520" y="196">yes</text>
+    <rect class="box" x="430" y="230" width="160" height="48" rx="6"/><text x="510" y="259" text-anchor="middle">Scroll to card</text>
+    <path class="ln" d="M594 104H650" marker-end="url(#c)"/><text class="no" x="606" y="96">no</text>
+    <rect class="box" x="654" y="60" width="160" height="88" rx="6"/><text x="668" y="88">Toast: "Link already</text><text x="668" y="106">exists in Fitness,</text><text x="668" y="124" class="sm">saved 3 days ago"</text>
+    <path class="ln" d="M814 104H850" marker-end="url(#c)"/>
+    <rect class="box" x="854" y="60" width="132" height="88" rx="6"/><text x="866" y="88">Open Fitness</text><text x="866" y="108" class="sm">?highlight=card</text><text x="866" y="126" class="sm">page loads at card</text>
+    <path class="ln" d="M920 148V320H600" marker-end="url(#c)"/>
+    <path class="ln" d="M510 278V302" marker-end="url(#c)"/>
+    <rect class="boxm" x="420" y="306" width="180" height="56" rx="6"/><text x="510" y="331" text-anchor="middle">Circle the card</text><text x="510" y="349" text-anchor="middle" class="sm">yellow marker, about 2 s</text>
+    <rect class="opt" x="654" y="180" width="160" height="50" rx="6"/><text x="668" y="202">Move here</text><text x="668" y="220" class="sm">button on the toast</text>
+    <path class="ln d" d="M734 148V176" marker-end="url(#c)"/>
+  </svg>
+  </div>
+  <ul>
+    <li><b>Many links pasted at once:</b> no jump. The review list marks duplicates with "Already saved in Fitness" and a Go to link for each.</li>
+    <li><b>Reduced motion:</b> the page jumps instead of scrolling, and the marker ring appears without the drawing animation.</li>
+  </ul>
+</div>
+</section>
+
+<!-- ======================= PASTE RULES ======================= -->
+<section class="s" id="paste">
+<div class="wrap">
+  <div class="s-head">
+    <h2>Paste rules</h2>
+    <p>Where you are decides where the link goes. Markly only reads your clipboard when you paste or press the Paste button, never by itself.</p>
+  </div>
+  <div class="panel">
+    <table>
+      <thead><tr><th>You do this</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Ctrl V inside a collection</td><td>Saved into that collection</td></tr>
+        <tr><td>Ctrl V in Inbox or All</td><td>Saved to Inbox</td></tr>
+        <tr><td>Ctrl Shift V anywhere</td><td>Collection picker opens first; type to filter or create a new one</td></tr>
+        <tr><td>Ctrl V while hovering a sidebar collection</td><td>Saved into the hovered collection</td></tr>
+        <tr><td>Paste text with many links</td><td>Review list: "Save 12 links to Recipes", duplicates marked</td></tr>
+        <tr><td>Drag a link from another tab</td><td>Dropped on the grid or onto a sidebar collection</td></tr>
+        <tr><td>Paste button (touch screens)</td><td>Reads the clipboard on tap; falls back to a text field</td></tr>
+        <tr><td>Select cards, Ctrl C</td><td>Their URLs are copied, one per line</td></tr>
+        <tr><td>Ctrl Z after a save</td><td>Removes what you just pasted</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Links are pulled out of any text, so a forwarded WhatsApp message like "check this 👉 https://youtu.be/…" works as it is.</p>
+</div>
+</section>
+
+<!-- ======================= YOUTUBE ======================= -->
+<section class="s" id="youtube">
+<div class="wrap">
+  <div class="s-head">
+    <h2>YouTube pipeline</h2>
+    <p>Every URL is cleaned first: tracking codes removed, short links expanded, and the timestamp kept separately so playback resumes where you were. Then each platform has its own way to get a title and a picture, and every picture is copied into our own storage so it never expires.</p>
+  </div>
+  <div class="panel">
+  <svg class="dg" viewBox="0 0 1000 470" role="img" aria-labelledby="ytT">
+    <title id="ytT">Flowchart of the metadata pipeline: clean the URL, detect the platform, for YouTube choose the video or Short thumbnail path, for other sites use oEmbed or Open Graph, and fall back to a text card; then resize and store.</title>
+    <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+    <rect class="box" x="16" y="30" width="130" height="62" rx="6"/><text x="30" y="56">Clean the URL</text><text x="30" y="76" class="sm">drop utm, si, fbclid</text>
+    <path class="ln" d="M146 61H186" marker-end="url(#d)"/>
+    <polygon class="dia" points="260,16 334,61 260,106 186,61"/><text x="260" y="66" text-anchor="middle">Platform?</text>
+    <path class="ln" d="M334 61H380" marker-end="url(#d)"/><text x="336" y="44" class="yes" style="font-size:10.5px">YouTube</text>
+    <rect class="boxm" x="384" y="30" width="150" height="62" rx="6"/><text x="398" y="56">Read video ID</text><text x="398" y="76" class="sm">and ?t= timestamp</text>
+    <path class="ln" d="M534 61H574" marker-end="url(#d)"/>
+    <polygon class="dia" points="640,16 706,61 640,106 574,61"/><text x="640" y="66" text-anchor="middle">Short?</text>
+    <!-- video branch -->
+    <path class="ln" d="M706 61H750" marker-end="url(#d)"/><text x="712" y="52" class="no">no</text>
+    <rect class="box" x="754" y="30" width="230" height="62" rx="6"/><text x="768" y="56">maxresdefault.jpg (1280×720)</text><text x="768" y="76" class="sm">missing? use hqdefault.jpg</text>
+    <!-- short branch -->
+    <path class="ln" d="M640 106V150" marker-end="url(#d)"/><text x="650" y="134" class="yes">yes</text>
+    <rect class="box" x="560" y="154" width="160" height="62" rx="6"/><text x="574" y="180">Try oar2.jpg</text><text x="574" y="200" class="sm">vertical cover</text>
+    <path class="ln" d="M720 185H760" marker-end="url(#d)"/>
+    <polygon class="dia" points="830,140 900,185 830,230 760,185"/><text x="830" y="190" text-anchor="middle">Portrait?</text>
+    <path class="ln" d="M830 230V268" marker-end="url(#d)"/><text x="840" y="256" class="no">no</text>
+    <rect class="box" x="740" y="272" width="200" height="56" rx="6"/><text x="754" y="296">hqdefault.jpg</text><text x="754" y="314" class="sm">centre-crop to 9:16</text>
+    <path class="ln" d="M900 185H962V420" /><text x="926" y="176" class="yes">yes</text>
+    <path class="ln" d="M984 61H994V420H700" marker-end="url(#d)"/>
+    <path class="ln" d="M840 328V400H700" marker-end="url(#d)"/>
+    <!-- other platforms -->
+    <path class="ln" d="M260 106V150" marker-end="url(#d)"/><text x="270" y="134" class="no">other</text>
+    <rect class="box" x="120" y="154" width="280" height="62" rx="6"/><text x="134" y="180">TikTok, Vimeo: oEmbed</text><text x="134" y="200" class="sm">Instagram, X, blogs: Open Graph tags</text>
+    <path class="ln" d="M260 216V256" marker-end="url(#d)"/>
+    <polygon class="dia" points="260,260 330,300 260,340 190,300"/><text x="260" y="305" text-anchor="middle">Image?</text>
+    <path class="ln" d="M190 300H130V356" marker-end="url(#d)"/><text x="140" y="292" class="no">no</text>
+    <rect class="box" x="40" y="360" width="180" height="56" rx="6"/><text x="54" y="384">Text card</text><text x="54" y="402" class="sm">title, site, icon</text>
+    <path class="ln" d="M330 300H440V400H496" marker-end="url(#d)"/><text x="340" y="292" class="yes">yes</text>
+    <!-- store -->
+    <rect class="boxm" x="500" y="372" width="196" height="76" rx="6"/><text x="514" y="398">sharp: 800 px WebP</text><text x="514" y="418" class="sm">size + main colour saved</text><text x="514" y="436" class="sm">upload to Storage</text>
+  </svg>
+  </div>
+  <div class="three">
+    <div><h3>Titles without a key</h3><p>YouTube's public oEmbed address returns the title and channel. We tested it on 10 Dec 2026 and it works without any account.</p></div>
+    <div><h3>Duration with a free key</h3><p>An optional YouTube Data API key adds duration and publish date. One call covers 50 videos and costs 1 unit of the free 10,000 a day.</p></div>
+    <div><h3>Why store image size</h3><p>The grid knows every card's height before the image loads, so nothing jumps around while you scroll.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ======================= DATA MODEL ======================= -->
+<section class="s" id="data">
+<div class="wrap">
+  <div class="s-head">
+    <h2>Data model</h2>
+    <p>Two tables of our own, plus Supabase's built-in users table. Every row carries its owner's ID, and row level security makes the database itself refuse to show or change anyone else's rows.</p>
+  </div>
+  <div class="panel">
+  <svg class="dg" viewBox="0 0 1000 560" role="img" aria-labelledby="erT">
+    <title id="erT">Entity diagram: one user has many collections and many links; a collection has many links; a link may have no collection, which means it is in the Inbox.</title>
+    <!-- users -->
+    <rect class="box" x="20" y="200" width="200" height="120" rx="8"/>
+    <rect class="pill" x="20" y="200" width="200" height="34" rx="8"/><rect class="pill" x="20" y="220" width="200" height="14"/>
+    <text class="pilltx" x="34" y="222">auth.users</text>
+    <text x="34" y="258">id</text><text class="sm" x="150" y="258">uuid</text>
+    <text x="34" y="280">email</text><text class="sm" x="150" y="280">text</text>
+    <text class="sm" x="34" y="304">managed by Supabase</text>
+    <!-- collections -->
+    <rect class="box" x="300" y="40" width="240" height="210" rx="8"/>
+    <rect class="pill" x="300" y="40" width="240" height="34" rx="8"/><rect class="pill" x="300" y="60" width="240" height="14"/>
+    <text class="pilltx" x="314" y="62">collections</text>
+    <text x="314" y="98">id</text><text class="sm" x="440" y="98">uuid, key</text>
+    <text x="314" y="120">user_id</text><text class="sm" x="440" y="120">owner</text>
+    <text x="314" y="142">name</text><text class="sm" x="440" y="142">unique per user</text>
+    <text x="314" y="164">emoji</text><text class="sm" x="440" y="164">optional</text>
+    <text x="314" y="186">position</text><text class="sm" x="440" y="186">drag order</text>
+    <text x="314" y="208">created_at</text><text class="sm" x="440" y="208">timestamp</text>
+    <text x="314" y="230">updated_at</text><text class="sm" x="440" y="230">timestamp</text>
+    <!-- links -->
+    <rect class="boxm" x="620" y="20" width="360" height="520" rx="8"/>
+    <rect class="pill" x="620" y="20" width="360" height="34" rx="8"/><rect class="pill" x="620" y="40" width="360" height="14"/>
+    <text class="pilltx" x="634" y="42">links</text>
+    <g>
+      <text x="634" y="78">id, user_id</text><text class="sm" x="790" y="78">key, owner</text>
+      <text x="634" y="100">collection_id</text><text class="sm" x="790" y="100">empty means Inbox</text>
+      <text x="634" y="122">url, normalized_url</text><text class="sm" x="790" y="122">unique per user</text>
+      <text x="634" y="144">platform</text><text class="sm" x="790" y="144">youtube, instagram, web…</text>
+      <text x="634" y="166">title, description</text><text class="sm" x="790" y="166">from the page</text>
+      <text x="634" y="188">site_name, favicon_url</text><text class="sm" x="790" y="188"></text>
+      <text x="634" y="210">thumbnail_path</text><text class="sm" x="790" y="210">our Storage, never expires</text>
+      <text x="634" y="232">thumb_width, _height</text><text class="sm" x="790" y="232">no layout jumps</text>
+      <text x="634" y="254">dominant_color</text><text class="sm" x="790" y="254">placeholder colour</text>
+      <text x="634" y="276">note</text><text class="sm" x="790" y="276">your own words</text>
+      <line x1="634" y1="290" x2="966" y2="290" stroke="var(--line)"/>
+      <text x="634" y="312">media_kind</text><text class="sm" x="790" y="312">video, short, live, page</text>
+      <text x="634" y="334">video_id</text><text class="sm" x="790" y="334">unique per user</text>
+      <text x="634" y="356">duration_seconds</text><text class="sm" x="790" y="356">badge on the card</text>
+      <text x="634" y="378">start_seconds</text><text class="sm" x="790" y="378">resume point from ?t=</text>
+      <text x="634" y="400">channel_name, channel_url</text>
+      <text x="634" y="422">published_at, watched_at</text>
+      <line x1="634" y1="436" x2="966" y2="436" stroke="var(--line)"/>
+      <text x="634" y="458">status, attempts</text><text class="sm" x="790" y="458">pending, ready or failed</text>
+      <text x="634" y="480">search</text><text class="sm" x="790" y="480">full-text index</text>
+      <text x="634" y="502">created_at, updated_at</text>
+    </g>
+    <!-- relations -->
+    <path class="ln" d="M220 240 H260 V150 H300"/><text class="sm" x="212" y="190">1 : many</text>
+    <path class="ln" d="M20 290 H8 V546 H600 V470 H620"/><text class="sm" x="360" y="538">1 user : many links</text>
+    <path class="ln d" d="M540 100 H580 V100 H620"/><text class="sm" x="548" y="90">0 or 1</text>
+    <!-- crow feet -->
+    <path class="ln" d="M300 140 L288 150 L300 160"/>
+    <path class="ln" d="M620 460 L608 470 L620 480"/>
+    <path class="ln" d="M620 90 L608 100 L620 110"/>
+    <!-- rls note -->
+    <rect class="zone" x="40" y="370" width="500" height="120" rx="8"/>
+    <text class="ttl" x="56" y="398">Row level security</text>
+    <text x="56" y="424">Every query is filtered to rows where user_id is you.</text>
+    <text x="56" y="446">A link can only point at a collection you own</text>
+    <text x="56" y="468" class="sm">(composite key on collection_id + user_id)</text>
+  </svg>
+  </div>
+  <p>Thumbnails live in a Storage bucket at <code>thumbnails/{user_id}/{link_id}.webp</code>. Anyone can read a file if they know its random path (they show public videos anyway), but only the server can write.</p>
+</div>
+</section>
+
+<!-- ======================= SECURITY ======================= -->
+<section class="s" id="security">
+<div class="wrap">
+  <div class="s-head">
+    <h2>Security</h2>
+    <p>The riskiest thing Markly does is fetch any URL someone pastes. Without care, a pasted address could make our server open pages inside a private network or the cloud provider's secret metadata service. This attack is called SSRF, and the safe fetcher below blocks it.</p>
+  </div>
+  <div class="panel">
+  <svg class="dg" viewBox="0 0 1000 220" role="img" aria-labelledby="ssT">
+    <title id="ssT">Safe fetch steps: check the scheme, look up the address, block private addresses, fetch with limits, and repeat the check on every redirect.</title>
+    <defs><marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+    <rect class="box" x="10" y="40" width="160" height="70" rx="6"/><text x="24" y="68">http or https only</text><text x="24" y="90" class="sm">else reject</text>
+    <path class="ln" d="M170 75H206" marker-end="url(#e)"/>
+    <rect class="box" x="210" y="40" width="170" height="70" rx="6"/><text x="224" y="68">Look up the IP</text><text x="224" y="90" class="sm">DNS, before fetching</text>
+    <path class="ln" d="M380 75H416" marker-end="url(#e)"/>
+    <rect class="boxm" x="420" y="40" width="190" height="70" rx="6"/><text x="434" y="68">Block private IPs</text><text x="434" y="90" class="sm">127.x, 10.x, 169.254.x…</text>
+    <path class="ln" d="M610 75H646" marker-end="url(#e)"/>
+    <rect class="box" x="650" y="40" width="170" height="70" rx="6"/><text x="664" y="68">Fetch with limits</text><text x="664" y="90" class="sm">8 s, 2 MB page, 10 MB image</text>
+    <path class="ln" d="M820 75H856" marker-end="url(#e)"/>
+    <polygon class="dia" points="920,30 986,75 920,120 856,75"/><text x="920" y="80" text-anchor="middle">Redirect?</text>
+    <path class="ln" d="M920 120V170H295V114" marker-end="url(#e)"/><text x="560" y="162" class="sm">check the new address again (max 3 redirects)</text>
+  </svg>
+  </div>
+  <div class="three">
+    <div><h3>Keys</h3><p>The browser only gets the publishable key. The secret key stays on the server and is never imported into browser code.</p></div>
+    <div><h3>Login</h3><p><code>proxy.ts</code> refreshes the session on every request and sends logged-out visitors to the login page.</p></div>
+    <div><h3>Fetched pages</h3><p>We read meta tags from fetched HTML but never display that HTML, so a hostile page can't run code in your browser.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ======================= DESIGN ======================= -->
+<section class="s" id="design">
+<div class="wrap">
+  <div class="s-head">
+    <h2>Design system: the light table</h2>
+    <p>Photographers sort film on a backlit table and circle the keepers with a yellow grease pencil. Markly borrows both: a cool, evenly lit surface where videos sit like frames, and one yellow marker that appears only when something needs your attention.</p>
+  </div>
+
+  <h3>Colour</h3>
+  <div class="swatches">
+    <div class="sw"><div style="background:#F2F4F6"></div><p>Table<small>#F2F4F6 page background</small></p></div>
+    <div class="sw"><div style="background:#FFFFFF"></div><p>Surface<small>#FFFFFF cards, panels</small></p></div>
+    <div class="sw"><div style="background:#1E2226"></div><p>Graphite<small>#1E2226 text, outlines</small></p></div>
+    <div class="sw"><div style="background:#69717A"></div><p>Muted<small>#69717A secondary text</small></p></div>
+    <div class="sw"><div style="background:#D6DBE0"></div><p>Line<small>#D6DBE0 borders</small></p></div>
+    <div class="sw"><div style="background:#F2B705"></div><p>Marker<small>#F2B705 attention only</small></p></div>
+    <div class="sw"><div style="background:#141618"></div><p>Darkroom<small>#141618 dark background</small></p></div>
+  </div>
+  <p>The thumbnails supply all the colour; the interface stays cool and grey. Yellow appears only on the selection ring, the duplicate circle, the paste target and the main button.</p>
+
+  <h3>Type</h3>
+  <div class="panel spec">
+    <div class="row"><small>Collection title</small><span class="big">Coding tutorials</span></div>
+    <div class="row"><small>Text card title</small><span class="mid">How we cut our build time in half</span></div>
+    <div class="row"><small>Interface</small><span>42 links, sorted by date saved</span></div>
+    <div class="row" style="border:0"><small>Meta</small><span style="color:var(--muted);font-size:.85rem">Code Lab, 2 days ago</span></div>
+  </div>
+  <p>One family, Archivo, used at two widths: condensed bold for titles (like the labels on a film box) and normal width for everything else. This page uses Bahnschrift, a similar font already on Windows, so it works offline.</p>
+
+  <h3>Card states</h3>
+  <div class="states">
+    <figure>
+      <div class="frame"><div class="thumb shimmer"></div><div class="cap"><div class="bonebar" style="width:90%"></div><div class="bonebar" style="width:55%"></div></div></div>
+      <figcaption>Pending: shimmer over the video's main colour while the enricher works.</figcaption>
+    </figure>
+    <figure>
+      <div class="frame"><div class="thumb g6"><span class="dur">12:04</span></div><div class="cap"><div class="t">Postgres row level security explained</div><div class="m"><span>Data Talks</span><span>3 days</span></div></div></div>
+      <figcaption>Video: 16:9 frame, duration badge, two-line title.</figcaption>
+    </figure>
+    <figure>
+      <div class="frame short" style="max-width:220px"><div class="thumb g2"><span class="shorts-tag">Shorts</span></div><div class="cap"><div class="t">One CSS trick for perfect cards</div><div class="m"><span>pixelpush</span><span>5 hours</span></div></div></div>
+      <figcaption>Short: tall 9:16 frame with the title over a dark fade.</figcaption>
+    </figure>
+    <figure>
+      <div class="frame"><div class="textcard"><div class="tt">How we cut our build time in half</div><div class="site"><i></i>engineering blog</div></div></div>
+      <figcaption>No image: a text card, so nothing ever looks broken.</figcaption>
+    </figure>
+  </div>
+
+  <h3>Screen layout</h3>
+  <div class="panel">
+  <svg class="dg" viewBox="0 0 1000 380" role="img" aria-labelledby="wfT">
+    <title id="wfT">Wireframe: sidebar of collections on the left, search and filters on top, a masonry grid of mixed video and Short cards, and a player that opens over the grid.</title>
+    <rect class="zone" x="10" y="10" width="980" height="360" rx="10"/>
+    <rect class="box" x="10" y="10" width="200" height="360" rx="10"/>
+    <text class="ttl" x="28" y="42">Collections</text>
+    <rect class="mk" x="24" y="64" width="4" height="22" rx="2"/>
+    <text x="36" y="80">Inbox</text><text x="36" y="110">Coding tutorials</text><text x="36" y="140">Fitness</text><text x="36" y="170">Recipes</text>
+    <text class="sm" x="28" y="340">+ New collection</text>
+    <rect class="box" x="230" y="26" width="520" height="34" rx="8"/><text class="sm" x="246" y="48">Search titles, channels, notes</text>
+    <rect class="box" x="764" y="26" width="90" height="34" rx="8"/><text class="sm" x="780" y="48">Paste</text>
+    <rect class="pill" x="230" y="72" width="44" height="24" rx="12"/><text class="pilltx" x="240" y="89">All</text>
+    <rect class="box" x="282" y="72" width="70" height="24" rx="12"/><text class="sm" x="294" y="89">Videos</text>
+    <rect class="box" x="360" y="72" width="66" height="24" rx="12"/><text class="sm" x="372" y="89">Shorts</text>
+    <!-- grid -->
+    <g fill="var(--soft)" stroke="var(--line)">
+      <rect x="230" y="110" width="170" height="96" rx="4"/><rect x="230" y="214" width="170" height="146" rx="4"/>
+      <rect x="410" y="110" width="170" height="250" rx="4"/>
+      <rect x="590" y="110" width="170" height="96" rx="4"/><rect x="590" y="214" width="170" height="96" rx="4"/>
+      <rect x="770" y="110" width="200" height="200" rx="4"/>
+    </g>
+    <text class="sm" x="440" y="240">Short 9:16</text>
+    <text class="sm" x="250" y="162">Video 16:9</text>
+    <!-- player -->
+    <rect x="560" y="150" width="390" height="210" rx="10" fill="var(--ink)" opacity=".92"/>
+    <polygon points="740,230 780,255 740,280" fill="var(--marker)"/>
+    <text x="580" y="346" style="fill:var(--surface)" class="sm">Player: ← → next, W watched, O open on YouTube, Esc close</text>
+  </svg>
+  </div>
+</div>
+</section>
+
+<!-- ======================= WORKFLOW ======================= -->
+<section class="s" id="workflow">
+<div class="wrap">
+  <div class="s-head">
+    <h2>Workflow</h2>
+    <p>Two workflows matter: how you use Markly day to day, and how we build it with Claude Code without losing quality.</p>
+  </div>
+
+  <h3>Using Markly</h3>
+  <ol class="steps">
+    <li><b>Capture</b><p>Copy a YouTube link anywhere, open Markly, press Ctrl V. On Android, share straight to the installed app.</p></li>
+    <li><b>Organise</b><p>Paste inside a collection to file it immediately, or sort the Inbox later by dragging cards onto the sidebar.</p></li>
+    <li><b>Find</b><p>Search by title, channel or your note, filter to Videos or Shorts, or jump with Ctrl K.</p></li>
+    <li><b>Watch</b><p>Open a card to play it in place, resume at the saved timestamp, and mark it watched.</p></li>
+  </ol>
+
+  <h3>Building it, milestone by milestone</h3>
+  <div class="two">
+    <ol class="timeline">
+      <li><b>M0 Foundation</b><span>Workspace, Next.js, Tailwind, shadcn, Biome, tests running.</span></li>
+      <li><b>M1 Supabase</b><span>Cloud dev database (no Docker), tables, security rules proven by a test.</span></li>
+      <li><b>M2 Login and shell</b><span>Continue with Google or an email code, sidebar, dark mode.</span></li>
+      <li class="core"><b>M3 Save and thumbnails</b><span>URL cleaning, YouTube first, background enricher, safe fetch.</span></li>
+      <li class="core"><b>M4 Light-table grid</b><span>Cards, Shorts, player, live updates, no layout jumps.</span></li>
+      <li class="core"><b>M5 Collections and clipboard</b><span>Paste rules, duplicates jump to the card, copy out.</span></li>
+    </ol>
+    <ol class="timeline">
+      <li><b>M6 Search</b><span>Full-text search, filters in the URL, command bar.</span></li>
+      <li><b>M7 Capture anywhere</b><span>Android share target, bookmarklet, WhatsApp chat import.</span></li>
+      <li><b>M8 Optional</b><span>Python yt-dlp fallback for Instagram, only if you decide it's worth it.</span></li>
+      <li><b>M9 Deploy</b><span>Only when you say so. Until then nothing is public.</span></li>
+      <li><b>Later</b><span>Tags, suggested collections, browser extension, Expo mobile app.</span></li>
+    </ol>
+  </div>
+
+  <h3>One milestone with Claude Code</h3>
+  <div class="panel">
+  <svg class="dg" viewBox="0 0 1000 200" role="img" aria-labelledby="ccT">
+    <title id="ccT">Loop for each milestone: explore, plan in plan mode, implement, verify with tests and screenshots, you review, then clear the context and start the next milestone.</title>
+    <defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+    <rect class="box" x="10" y="40" width="150" height="76" rx="8"/><text class="ttl" x="26" y="70">Explore</text><text class="sm" x="26" y="94">read PLAN.md section</text>
+    <path class="ln" d="M160 78H192" marker-end="url(#f)"/>
+    <rect class="box" x="196" y="40" width="150" height="76" rx="8"/><text class="ttl" x="212" y="70">Plan</text><text class="sm" x="212" y="94">Shift Tab, plan mode</text>
+    <path class="ln" d="M346 78H378" marker-end="url(#f)"/>
+    <rect class="box" x="382" y="40" width="150" height="76" rx="8"/><text class="ttl" x="398" y="70">Build</text><text class="sm" x="398" y="94">small steps</text>
+    <path class="ln" d="M532 78H564" marker-end="url(#f)"/>
+    <rect class="boxm" x="568" y="40" width="170" height="76" rx="8"/><text class="ttl" x="584" y="70">Verify</text><text class="sm" x="584" y="94">tests, types, screenshots</text>
+    <path class="ln" d="M738 78H770" marker-end="url(#f)"/>
+    <rect class="box" x="774" y="40" width="210" height="76" rx="8"/><text class="ttl" x="790" y="70">You review</text><text class="sm" x="790" y="94">then /clear, next milestone</text>
+    <path class="ln d" d="M880 116V160H85V120" marker-end="url(#f)"/>
+    <text class="sm" x="380" y="182">Each verified milestone is committed to your private GitHub repo</text>
+  </svg>
+  </div>
+  <div class="three">
+    <div><h3>PLAN.md</h3><p>What we build and in which order. Read on demand. This document is its picture.</p></div>
+    <div><h3>AGENTS.md + CLAUDE.md</h3><p>Short, always-loaded rules: commands, conventions, local-only. Written next, after your answers.</p></div>
+    <div><h3>.claude/settings.json</h3><p>Hard blocks on commit, push and online publishing. Hooks for formatting come later.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ======================= STACK ======================= -->
+<section class="s" id="stack">
+<div class="wrap">
+  <div class="s-head">
+    <h2>Tech stack</h2>
+    <p>Versions checked on npm and PyPI on 10 December 2026.</p>
+  </div>
+  <div class="panel">
+    <table>
+      <thead><tr><th>Area</th><th>Choice</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Framework</td><td>Next.js 16.5, React 19.3, Node 24</td><td>Server actions, background work with after(), proxy.ts</td></tr>
+        <tr><td>Styling</td><td>Tailwind CSS 4.3</td><td>Design tokens live in CSS</td></tr>
+        <tr><td>Components</td><td>shadcn/ui on Base UI 1.9</td><td>Accessible, copied into the repo, restyled to the light table</td></tr>
+        <tr><td>Interaction</td><td>cmdk, sonner, Pragmatic drag and drop 4.0</td><td>Command bar, toasts with Undo, drag links in from other tabs</td></tr>
+        <tr><td>Motion</td><td>Motion 15, 2–3 effects from Magic UI</td><td>Cards entering and moving; nothing decorative</td></tr>
+        <tr><td>State in URL</td><td>nuqs 2.10</td><td>Filters and search survive refresh and back button</td></tr>
+        <tr><td>Icons and theme</td><td>lucide-react, simple-icons, next-themes</td><td>Consistent icons, brand glyphs, dark mode without flashing</td></tr>
+        <tr><td>Backend</td><td>Supabase (supabase-js 2.120, ssr 0.12)</td><td>Database, login, storage, live updates in one service</td></tr>
+        <tr><td>Images</td><td>cheerio, sharp</td><td>Read page tags, resize to WebP</td></tr>
+        <tr><td>Quality</td><td>Biome, Vitest 5, Playwright 1.65</td><td>Lint and format, unit tests, browser tests</td></tr>
+        <tr><td>Optional</td><td>FastAPI 0.166, yt-dlp 2026.12</td><td>Instagram fallback only (M8)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">Markly system design, 10 December 2026. Source of truth: <code>PLAN.md</code> in the same project. This file works offline and is never published online.</div>
+</footer>
+
+<!-- the one animated moment: a marker circle drawn around the duplicate card -->
+<script>
+(function(){
+  var card=document.getElementById('dupe'), app=document.querySelector('.app');
+  if(!card||!app) return;
+  function place(){
+    var old=app.querySelector('.marker-ring'); if(old) old.remove();
+    var a=app.getBoundingClientRect(), c=card.getBoundingClientRect();
+    var pad=14, w=c.width+pad*2, h=c.height+pad*2;
+    var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('class','marker-ring');
+    svg.setAttribute('aria-hidden','true');
+    svg.setAttribute('width',w); svg.setAttribute('height',h);
+    svg.style.left=(c.left-a.left-pad)+'px'; svg.style.top=(c.top-a.top-pad)+'px';
+    var p=document.createElementNS('http://www.w3.org/2000/svg','path');
+    // a slightly wobbly hand-drawn loop that overshoots its start
+    var rx=w/2-4, ry=h/2-4, cx=w/2, cy=h/2, d='';
+    for(var i=0;i<=46;i++){
+      var t=-0.35+i/40*Math.PI*2, wob=1+0.03*Math.sin(t*2+0.6);
+      var x=cx+rx*wob*Math.cos(t), y=cy+ry*wob*Math.sin(t)+(i>40?(i-40)*1.5:0);
+      d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
+    }
+    p.setAttribute('d',d); svg.appendChild(p); app.appendChild(svg);
+  }
+  card.classList.remove('hl');
+  place();
+  var t; window.addEventListener('resize',function(){clearTimeout(t);t=setTimeout(function(){place();var q=app.querySelector('.marker-ring path');if(q){q.style.animation='none';q.style.strokeDashoffset=0;}},150);});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+-- Add the emails that may sign up (lowercase). Run once in the SQL editor, e.g.:
+-- insert into public.allowed_emails (email) values ('you@gmail.com') on conflict do nothing;

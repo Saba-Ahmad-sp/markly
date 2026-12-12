@@ -1,0 +1,233 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+/* Hover-only UI is reserved for precise pointers; touch always sees the ⋯ button (PLAN.md §9a). */
+@custom-variant can-hover (@media (hover: hover) and (pointer: fine));
+@custom-variant touch (@media (pointer: coarse));
+
+/* ------------------------------------------------------------------
+   Markly "light table" tokens (PLAN.md §9). Components use these only.
+   ------------------------------------------------------------------ */
+:root {
+  --background: #f2f4f6; /* the table */
+  --foreground: #1e2226; /* graphite */
+  --card: #ffffff;
+  --card-foreground: #1e2226;
+  --popover: #ffffff;
+  --popover-foreground: #1e2226;
+  --primary: #f2b705; /* the marker: attention only */
+  --primary-foreground: #1e2226;
+  --secondary: #e6eaee;
+  --secondary-foreground: #1e2226;
+  --muted: #e6eaee;
+  --muted-foreground: #5e666f;
+  --accent: #e6eaee;
+  --accent-foreground: #1e2226;
+  --destructive: #b3261e;
+  --border: #d6dbe0;
+  --input: #8a929b; /* 3:1 against card and table: input edges must be visible */
+  --ring: #1e2226;
+  --marker: #f2b705;
+  --marker-ink: #7a5a00;
+  --overlay: rgb(10 12 14 / 0.78);
+  --radius: 0.5rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1e2226;
+  --sidebar-primary: #f2b705;
+  --sidebar-primary-foreground: #1e2226;
+  --sidebar-accent: #e6eaee;
+  --sidebar-accent-foreground: #1e2226;
+  --sidebar-border: #d6dbe0;
+  --sidebar-ring: #1e2226;
+  --chart-1: #f2b705;
+  --chart-2: #5e666f;
+  --chart-3: #1e2226;
+  --chart-4: #d6dbe0;
+  --chart-5: #e6eaee;
+}
+
+.dark {
+  --background: #141618; /* the darkroom */
+  --foreground: #e8eaed;
+  --card: #1c1f22;
+  --card-foreground: #e8eaed;
+  --popover: #1c1f22;
+  --popover-foreground: #e8eaed;
+  --primary: #f2b705;
+  --primary-foreground: #141618;
+  --secondary: #24282c;
+  --secondary-foreground: #e8eaed;
+  --muted: #24282c;
+  --muted-foreground: #9aa1a9;
+  --accent: #2a2f34;
+  --accent-foreground: #e8eaed;
+  --destructive: #f08a80;
+  --border: #2f343a;
+  --input: #5f6770;
+  --ring: #f2b705;
+  --marker: #f2b705;
+  --marker-ink: #f2b705;
+  --sidebar: #1a1d20;
+  --sidebar-foreground: #e8eaed;
+  --sidebar-primary: #f2b705;
+  --sidebar-primary-foreground: #141618;
+  --sidebar-accent: #24282c;
+  --sidebar-accent-foreground: #e8eaed;
+  --sidebar-border: #2f343a;
+  --sidebar-ring: #f2b705;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-archivo), "Segoe UI", system-ui, sans-serif;
+  --font-heading: var(--font-archivo), "Segoe UI", system-ui, sans-serif;
+  --color-marker: var(--marker);
+  --color-marker-ink: var(--marker-ink);
+  --color-overlay: var(--overlay);
+  /* Fixed darkroom colours for surfaces that stay dark in both themes (login hero, player) */
+  --color-darkroom: #141618;
+  --color-darkroom-ink: #e8eaed;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  /* Card 6px, controls 8px, dialogs 12px (PLAN.md §9) */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+  --radius-4xl: 1.5rem;
+  --radius-card: 0.375rem;
+  /* Type scale additions for dense card text */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.15rem;
+  --ease-out-quick: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/60;
+  }
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-size: 16px;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--marker) 45%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@utility font-condensed {
+  font-stretch: 75%;
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* The marker ring drawn around a highlighted (duplicate) card: the one orchestrated moment. */
+@keyframes marker-draw {
+  from {
+    stroke-dashoffset: var(--marker-len, 1200);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes marker-fade {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.marker-ring path {
+  stroke-dasharray: var(--marker-len, 1200);
+  animation: marker-draw 900ms cubic-bezier(0.6, 0.1, 0.3, 1) forwards;
+}
+.marker-ring {
+  animation: marker-fade 2600ms linear forwards;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.shimmer {
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklab, white 22%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+/* biome-ignore-start lint/complexity/noImportantStyles: reduced motion must override every animation */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  .marker-ring path {
+    stroke-dashoffset: 0;
+  }
+  /* Show the duplicate highlight without drawing or fading it. */
+  .marker-ring {
+    animation: none;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: end of reduced-motion block */
