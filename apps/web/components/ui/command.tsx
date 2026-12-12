@@ -44,7 +44,8 @@ function CommandDialog({
         className={cn(
           "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
           // leave room for the close button at the right end of the search field
-          showCloseButton && "[&_[data-slot=command-input-wrapper]]:pr-11",
+          showCloseButton &&
+            "[&_[data-slot=command-input-wrapper]]:pr-11 touch:[&_[data-slot=command-input-wrapper]]:pr-14",
           className,
         )}
         showCloseButton={showCloseButton}
