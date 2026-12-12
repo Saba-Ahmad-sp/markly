@@ -217,6 +217,23 @@ test("Back closes an open popup instead of leaving the page", async ({ page }) =
   await expect(page).toHaveURL(/\/$/);
 });
 
+test("tapping a collection in the collections sheet opens it, and Back returns", async ({ page }) => {
+  const width = page.viewportSize()?.width ?? 1366;
+  test.skip(width >= 1024, "laptops and desktops use the sidebar, not a sheet");
+  const name = `Tap ${uniq()}`;
+  await createCollection(page, name);
+  await page.goto("/inbox");
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeAttached();
+  await page.getByRole("button", { name: width < 768 ? /Switch collection/ : "Show all collections" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page).toHaveURL(/\/c\/[0-9a-f-]{36}$/);
+  await expect(sheet).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/inbox$/);
+});
+
 test("the Account page opens from the address bar and says accounts are off in local mode", async ({ page }) => {
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();

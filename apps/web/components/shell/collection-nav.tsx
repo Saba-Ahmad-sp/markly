@@ -104,7 +104,16 @@ function NavRow({
   onNavigate?: () => void;
 }) {
   const { hovered } = useShell();
+  const router = useRouter();
   const drop = useDropTarget(collectionId === "all" ? null : collectionId, label);
+  // Inside the phone/tablet sheet: close it first, then navigate once its Back-button history entry is gone.
+  // (Closing on click while the Link navigated made the sheet's history cleanup undo the navigation.)
+  const navigate = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!onNavigate || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    afterOverlayCloses(() => router.push(href));
+    onNavigate();
+  };
   const isDropTarget = collectionId !== "all";
   return (
     // Pointer-only drop target and hover-paste target; the link inside is the keyboard control.
@@ -128,7 +137,7 @@ function NavRow({
       {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-foreground" />}
       <Link
         href={href}
-        onClick={onNavigate}
+        onClick={navigate}
         aria-current={active ? "page" : undefined}
         title={rail ? label : undefined}
         className={cn(

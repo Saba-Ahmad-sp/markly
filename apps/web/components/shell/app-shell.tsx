@@ -5,7 +5,7 @@ import { ChevronDown, Menu, Moon, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Brand, BrandMark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -149,6 +149,7 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
     setSheetState(value);
   };
   const close = () => setSheet(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   // Any navigation (a collection tapped, one just created) closes the collections sheet.
   const pathname = usePathname();
   const [lastPath, setLastPath] = useState(pathname);
@@ -169,13 +170,16 @@ function ShellFrame({ children }: { children: React.ReactNode }) {
 
       <Sheet open={sheet !== null} onOpenChange={(open) => !open && close()}>
         <SheetContent
+          ref={sheetRef}
+          // Keyboard users land on the first link; touch and mouse focus the sheet itself (no stray focus ring).
+          initialFocus={(type) => (type === "keyboard" ? true : sheetRef.current)}
           side={kind === "phone" ? "bottom" : "left"}
           className={cn("gap-0 p-0", kind === "phone" ? "pb-safe max-h-[85dvh] rounded-t-xl" : "w-72")}
         >
           <SheetHeader className="px-4 pt-4 pb-2">
             <SheetTitle className="font-condensed text-lg">Collections</SheetTitle>
           </SheetHeader>
-          <div className="overflow-y-auto px-2 pb-4">
+          <div className="overflow-y-auto px-2 pt-1 pb-4">
             <CollectionNav onNavigate={close} />
           </div>
           {kind === "phone" && (
