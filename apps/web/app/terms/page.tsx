@@ -8,9 +8,7 @@ const CONTACT = "markly.app.mail@gmail.com";
 export default function TermsPage() {
   return (
     <LegalPage title="Terms" updated="12 December 2026">
-      <p>
-        Markly is a free, invite-only personal project for saving links. By using it you agree to these short terms.
-      </p>
+      <p>Markly is a free personal project for saving links. By using it you agree to these short terms.</p>
 
       <h2>Using Markly</h2>
       <ul>

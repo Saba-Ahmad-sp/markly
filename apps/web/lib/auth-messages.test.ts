@@ -3,7 +3,8 @@ import { friendly } from "./auth-messages";
 
 describe("friendly", () => {
   it.each([
-    ["Database error saving new user", /invite list/],
+    ["This email is not on the Markly invite list.", /invite list/],
+    ["Database error saving new user", /Couldn't create your account/],
     ["Invalid login credentials", /Wrong email or password/],
     ["Token has expired or is invalid", /expired or is wrong/],
     ["For security purposes, you can only request this after 30 seconds.", /Too many attempts/],

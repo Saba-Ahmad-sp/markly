@@ -4,8 +4,8 @@ export const MIN_PASSWORD = 8;
 /** Turns Supabase/Google errors into plain sentences that say what to do. */
 export function friendly(message: string): string {
   const m = message.toLowerCase();
-  if (m.includes("invite list") || m.includes("database error"))
-    return "This email isn't on the Markly invite list. Ask the owner to add it.";
+  if (m.includes("invite list")) return "This email isn't on the Markly invite list. Ask the owner to add it.";
+  if (m.includes("database error")) return "Couldn't create your account just now. Try again in a moment.";
   if (m.includes("invalid login credentials"))
     return "Wrong email or password. Never set a password? Sign in with a code, then set one in Account.";
   if (m.includes("expired") || (m.includes("invalid") && (m.includes("otp") || m.includes("token"))))

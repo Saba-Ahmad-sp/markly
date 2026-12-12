@@ -10,7 +10,7 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy" updated="12 December 2026">
       <p>
         Markly is a small personal project: a private place to save YouTube videos, Shorts and other links as cards.
-        Accounts are invite-only. This page explains, in plain words, what Markly keeps and why.
+        Anyone can create a free account. This page explains, in plain words, what Markly keeps and why.
       </p>
 
       <h2>What Markly stores</h2>

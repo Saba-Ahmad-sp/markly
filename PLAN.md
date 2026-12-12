@@ -298,7 +298,7 @@ create policy "own links" on public.links for all to authenticated
 - Google sign-in on localhost needs an OAuth client that **you** create in Google Cloud Console (Claude doesn't create accounts or credentials). Use your **personal** Google account. Set the redirect URI to `https://<dev-project-ref>.supabase.co/auth/v1/callback` and the JS origin to `http://localhost:4317`. Paste the client ID and secret into the Supabase dashboard (Authentication → Providers → Google).
 - Until that client exists, email codes are enough to build and test everything.
 
-**Sign-up control (open question 2):** either open sign-ups, or an allow-list. The allow-list is a `before-user-created` auth hook that rejects emails not on the list.
+**Sign-up control (open question 2):** sign-ups are **open to everyone** since 2026-12-12 (migration `20261212000000_open_signups.sql`). The old allow-list table is kept unused, so invite-only can return by re-creating its trigger.
 
 ---
 
@@ -568,7 +568,7 @@ EXTRACTOR_TOKEN=                           # M8
 | #   | Question                       | Default (in use now)                                                                                          | Blocks    |
 | --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------- | --------- |
 | 1   | Name                           | ✅ **Markly** (decided)                                                                                       | —         |
-| 2   | Who can sign up                | **Allow-list**: only emails the owner adds. Safer for a personal app; opening it up later is one setting.     | M2        |
+| 2   | Who can sign up                | **Open to everyone** (changed 2026-12-12; was an allow-list). The owner shared it with friends.               | M2        |
 | 3   | Login methods                  | **Google + email 6-digit code** (§7a). Passkeys later.                                                        | M2        |
 | 4   | Docker                         | **Not used** (owner's choice). Development uses a free Supabase cloud project on a personal account (§0, M1). | —         |
 | 5   | Instagram yt-dlp fallback (M8) | **No.** Instagram links get Open Graph or text cards. Revisit if it matters in practice.                      | M8        |
@@ -613,3 +613,4 @@ EXTRACTOR_TOKEN=                           # M8
 | 2026-12-12 | Vercel functions pinned to `bom1` (Mumbai); `(app)/loading.tsx` skeleton                                                                                                                         | Functions ran in `iad1` (US) while Supabase is in Mumbai: every query crossed the world; skeleton gives instant feedback on navigation                                    |
 | 2026-12-12 | Back button / swipe-back closes the top popup (dialog, sheet, search, player) via one history entry per open overlay (`lib/client/overlay-history.ts`, built into the Dialog and Sheet wrappers) | On phones Back left the site while a popup was open; navigation from a popup waits for its entry to be removed (`afterOverlayCloses`)                                     |
 | 2026-12-12 | Every popup has a close (X) button top right, including the search palette and confirm dialogs                                                                                                   | Owner request; consistent and reachable on touch                                                                                                                          |
+| 2026-12-12 | Sign-ups open to everyone: allow-list trigger dropped; Google app to be published from Testing                                                                                                   | Owner shared the link with friends; free tiers (Supabase, Vercel Hobby, Gmail SMTP ~500/day) cover a small group                                                          |
