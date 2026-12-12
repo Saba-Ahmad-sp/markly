@@ -57,7 +57,15 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           )}
         </div>
         {isSupabaseMode() && (
-          <p className="text-xs text-muted-foreground">Only invited emails can create an account.</p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <span>Only invited emails can create an account.</span>
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">
+              Privacy
+            </Link>
+            <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">
+              Terms
+            </Link>
+          </p>
         )}
       </section>
     </main>

@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
 // /share/receive checks the session itself (it must answer a signed-out POST with a 303).
-const PUBLIC_PATHS = ["/login", "/auth/", "/share/receive"];
+const PUBLIC_PATHS = ["/login", "/auth/", "/share/receive", "/privacy", "/terms"];
 
 /**
  * Refreshes the Supabase session cookie on every request (Server Components can't write
