@@ -115,7 +115,7 @@ export function PasteReview({
     return (
       <Sheet open onOpenChange={(o) => !o && onClose()}>
         <SheetContent side="bottom" className="pb-safe max-h-[90dvh] rounded-t-xl">
-          <SheetHeader>
+          <SheetHeader className="pr-12">
             <SheetTitle className="font-condensed text-xl">{heading}</SheetTitle>
             <SheetDescription>{summary}</SheetDescription>
           </SheetHeader>
@@ -128,7 +128,7 @@ export function PasteReview({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+        <DialogHeader className="pr-8">
           <DialogTitle className="font-condensed text-xl">{heading}</DialogTitle>
           <DialogDescription>{summary}</DialogDescription>
         </DialogHeader>

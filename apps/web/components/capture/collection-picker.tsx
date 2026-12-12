@@ -96,7 +96,7 @@ export function CollectionPicker({
     return (
       <Sheet open={open} onOpenChange={close}>
         <SheetContent side="bottom" className="pb-safe max-h-[85dvh] gap-0 rounded-t-xl p-0">
-          <SheetHeader className="px-4 pt-4 pb-1">
+          <SheetHeader className="px-4 pt-4 pr-12 pb-1">
             <SheetTitle className="font-condensed text-lg">{title}</SheetTitle>
             <SheetDescription>{description}</SheetDescription>
           </SheetHeader>
@@ -108,7 +108,7 @@ export function CollectionPicker({
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
-        <DialogHeader className="px-4 pt-4 pb-2">
+        <DialogHeader className="px-4 pt-4 pr-12 pb-2">
           <DialogTitle className="font-condensed text-lg">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>

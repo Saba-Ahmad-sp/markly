@@ -3,11 +3,29 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { useBackToClose } from "@/lib/client/overlay-history";
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+function Dialog({ open, onOpenChange, actionsRef, defaultOpen, ...props }: DialogPrimitive.Root.Props) {
+  // Back button / swipe-back closes this overlay instead of leaving Markly (lib/client/overlay-history.ts).
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen ?? false);
+  const ownActions = React.useRef<DialogPrimitive.Root.Actions | null>(null);
+  const actions = actionsRef ?? ownActions;
+  useBackToClose(open ?? uncontrolledOpen, () => actions.current?.close());
+  return (
+    <DialogPrimitive.Root
+      data-slot="dialog"
+      open={open}
+      defaultOpen={defaultOpen}
+      actionsRef={actions}
+      onOpenChange={(next, details) => {
+        if (open === undefined) setUncontrolledOpen(next);
+        onOpenChange?.(next, details);
+      }}
+      {...props}
+    />
+  );
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {

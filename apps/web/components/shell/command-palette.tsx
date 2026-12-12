@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/command";
 import { useIsPhone } from "@/hooks/use-media-query";
 import { emit, isDialogOpen, isTypingTarget } from "@/lib/client/events";
+import { afterOverlayCloses } from "@/lib/client/overlay-history";
 import { scopeHref } from "@/lib/client/scope";
 import { cn } from "@/lib/utils";
 import { openWhatsAppImport } from "./settings-menu";
@@ -66,8 +67,9 @@ export function CommandPalette() {
     setValue("");
   };
   const go = (href: string) => {
+    // Navigate only after the palette's history entry is gone, so Back returns to this page.
+    afterOverlayCloses(() => router.push(href));
     close();
-    router.push(href);
   };
   const links = extractLinks({ text: value });
   const query = value.trim();

@@ -27,6 +27,7 @@ import {
 import { createCollection, deleteCollection, moveCollection, renameCollection } from "@/lib/actions/collections";
 import { moveLinks } from "@/lib/actions/links";
 import { CARD_DRAG_TYPE, emit } from "@/lib/client/events";
+import { afterOverlayCloses } from "@/lib/client/overlay-history";
 import { scopeHref } from "@/lib/client/scope";
 import { cn } from "@/lib/utils";
 import { useShell } from "./shell-context";
@@ -168,9 +169,12 @@ function CollectionMenu({ collection, first, last }: { collection: CollectionDTO
       const res = await deleteCollection(collection.id);
       if (!res.ok) return void toast.error(res.error);
       toast(`Deleted ${collection.name}. Its links are in Inbox.`);
+      // Navigate only after the dialog's Back-button history entry is gone (lib/client/overlay-history.ts).
+      afterOverlayCloses(() => {
+        if (pathname === scopeHref(collection.id)) router.push("/inbox");
+        router.refresh();
+      });
       setConfirming(false);
-      if (pathname === scopeHref(collection.id)) router.push("/inbox");
-      router.refresh();
     });
   const doMove = (dir: "up" | "down") =>
     startTransition(async () => {
@@ -213,7 +217,7 @@ function CollectionMenu({ collection, first, last }: { collection: CollectionDTO
 
       <Dialog open={renaming} onOpenChange={setRenaming}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
+          <DialogHeader className="pr-8">
             <DialogTitle>Rename collection</DialogTitle>
           </DialogHeader>
           <form
@@ -245,7 +249,7 @@ function CollectionMenu({ collection, first, last }: { collection: CollectionDTO
 
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
+          <DialogHeader className="pr-8">
             <DialogTitle>Delete {collection.name}?</DialogTitle>
             <DialogDescription>
               {collection.count === 0

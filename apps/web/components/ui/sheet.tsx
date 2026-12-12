@@ -3,11 +3,29 @@
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { useBackToClose } from "@/lib/client/overlay-history";
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+function Sheet({ open, onOpenChange, actionsRef, defaultOpen, ...props }: SheetPrimitive.Root.Props) {
+  // Back button / swipe-back closes this overlay instead of leaving Markly (lib/client/overlay-history.ts).
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen ?? false);
+  const ownActions = React.useRef<SheetPrimitive.Root.Actions | null>(null);
+  const actions = actionsRef ?? ownActions;
+  useBackToClose(open ?? uncontrolledOpen, () => actions.current?.close());
+  return (
+    <SheetPrimitive.Root
+      data-slot="sheet"
+      open={open}
+      defaultOpen={defaultOpen}
+      actionsRef={actions}
+      onOpenChange={(next, details) => {
+        if (open === undefined) setUncontrolledOpen(next);
+        onOpenChange?.(next, details);
+      }}
+      {...props}
+    />
+  );
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {

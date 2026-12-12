@@ -57,8 +57,8 @@ export function ConfirmHost() {
   );
   return (
     <Dialog open={current !== null} onOpenChange={(open) => !open && settle(false)}>
-      <DialogContent className="sm:max-w-sm" showCloseButton={false}>
-        <DialogHeader>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader className="pr-8">
           <DialogTitle>{current?.title}</DialogTitle>
           {current?.description && <DialogDescription>{current.description}</DialogDescription>}
         </DialogHeader>

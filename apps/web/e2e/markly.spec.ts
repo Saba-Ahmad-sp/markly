@@ -191,6 +191,32 @@ test("Search or jump opens and jumps to a page", async ({ page }) => {
   await expect(page).toHaveURL(/\/inbox$/);
 });
 
+test("Back closes an open popup instead of leaving the page", async ({ page }) => {
+  await page.goto("/");
+  await page.goto("/inbox");
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  // Search (top bar on phones, Ctrl K elsewhere)
+  if (isPhone(page)) await page.getByRole("button", { name: "Search or jump" }).first().click();
+  else await page.keyboard.press("ControlOrMeta+k");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/inbox$/);
+  // Phone collection sheet behaves the same
+  if (isPhone(page)) {
+    await page.getByRole("button", { name: /Switch collection/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page).toHaveURL(/\/inbox$/);
+  }
+  // A real Back after that leaves the page as usual
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+});
+
 test("the Account page opens from the address bar and says accounts are off in local mode", async ({ page }) => {
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();

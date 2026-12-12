@@ -25,7 +25,7 @@ function CommandDialog({
   description = "Search for a command to run...",
   children,
   className,
-  showCloseButton = false,
+  showCloseButton = true,
   ...props
 }: Omit<React.ComponentProps<typeof Dialog>, "children"> & {
   title?: string;
@@ -41,7 +41,12 @@ function CommandDialog({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <DialogContent
-        className={cn("top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0", className)}
+        className={cn(
+          "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
+          // leave room for the close button at the right end of the search field
+          showCloseButton && "[&_[data-slot=command-input-wrapper]]:pr-11",
+          className,
+        )}
         showCloseButton={showCloseButton}
       >
         {children}

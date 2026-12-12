@@ -31,6 +31,7 @@ import {
   setWatched,
 } from "@/lib/actions/links";
 import { isDialogOpen, isTypingTarget, on } from "@/lib/client/events";
+import { afterOverlayCloses } from "@/lib/client/overlay-history";
 import { type Scope, scopeHref, scopeName, scopeTarget } from "@/lib/client/scope";
 import { type BoardFilter, BoardHeader } from "./board-header";
 import { type CardAction, LinkCard } from "./link-card";
@@ -781,8 +782,8 @@ export function LinkBoard({
         targetName={review?.name ?? scopeName(scope)}
         onClose={() => setReview(null)}
         onGoTo={(href) => {
+          afterOverlayCloses(() => router.push(href));
           setReview(null);
-          router.push(href);
         }}
         onConfirm={(urls) => {
           const r = review;
@@ -824,7 +825,7 @@ function PasteField({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+        <DialogHeader className="pr-8">
           <DialogTitle className="font-condensed text-xl">Paste a link</DialogTitle>
           <DialogDescription>Your browser didn't share the clipboard. Paste the link here instead.</DialogDescription>
         </DialogHeader>
