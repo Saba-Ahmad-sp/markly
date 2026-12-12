@@ -189,6 +189,18 @@ test("Search or jump opens and jumps to a page", async ({ page }) => {
   await expect(page).toHaveURL(/\/inbox$/);
 });
 
+test("the Account page opens from the address bar and says accounts are off in local mode", async ({ page }) => {
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
+  await expect(page.getByText("no account to manage")).toBeVisible();
+});
+
+test("the login page shows the illustrated light table on large screens", async ({ page }) => {
+  await page.goto("/login");
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+  await expect(page.getByText("Already saved. It's right here.")).toBeVisible({ visible: wide });
+});
+
 test("the layout fits the screen with the right navigation for the device", async ({ page }) => {
   await page.goto("/");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

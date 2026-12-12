@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LoginForm } from "@/components/auth/login-form";
+import { LoginHero } from "@/components/auth/login-hero";
 import { Brand } from "@/components/brand";
 import { isSupabaseMode } from "@/lib/data/mode";
 import { safeNext } from "@/lib/safe-next";
@@ -11,21 +12,13 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const params = await searchParams;
   const error = typeof params.error === "string" ? params.error : null;
   const next = safeNext(typeof params.next === "string" ? params.next : null);
+  const notice = params.deleted === "1" ? "Your Markly account and everything in it was deleted." : null;
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      {/* The light table: a contact sheet of frames, one circled in marker */}
+      {/* The light table: illustrated saved frames, one circled in marker */}
       <section aria-hidden className="relative hidden overflow-hidden bg-darkroom text-darkroom-ink lg:block">
-        <div className="absolute inset-x-0 top-0 bottom-48 grid grid-cols-4 content-start gap-3 p-10">
-          {Array.from({ length: 16 }, (_, i) => (
-            <div
-              // biome-ignore lint/suspicious/noArrayIndexKey: decorative
-              key={i}
-              className="rounded-md bg-white/10"
-              style={{ aspectRatio: i % 5 === 1 || i % 7 === 3 ? "9 / 16" : "16 / 9" }}
-            />
-          ))}
-        </div>
+        <LoginHero />
         <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-darkroom via-darkroom/95 to-transparent px-10 pt-32 pb-10">
           <p className="font-condensed text-5xl leading-[0.95] font-bold xl:text-6xl">
             Paste a link.
@@ -45,6 +38,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           {isSupabaseMode() ? (
             <LoginForm
               initialError={error}
+              initialNotice={notice}
               next={next}
               googleClientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ""}
             />

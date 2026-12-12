@@ -50,6 +50,7 @@ function useCurrentTitle(): string {
   if (pathname === "/") return "All links";
   if (pathname === "/inbox") return "Inbox";
   if (pathname === "/bookmarklet") return "Save from any website";
+  if (pathname === "/account") return "Account";
   const match = collections.find((c) => scopeHref(c.id) === pathname);
   return match?.name ?? "Markly";
 }
@@ -196,16 +197,20 @@ export function AppShell({
   counts,
   mode,
   email,
+  name,
+  avatarUrl,
   children,
 }: {
   collections: CollectionDTO[];
   counts: { all: number; inbox: number };
   mode: "local" | "supabase";
   email: string | null;
+  name: string | null;
+  avatarUrl: string | null;
   children: React.ReactNode;
 }) {
   return (
-    <ShellProvider value={{ collections, counts, mode, email }}>
+    <ShellProvider value={{ collections, counts, mode, email, name, avatarUrl }}>
       <ShellFrame>{children}</ShellFrame>
     </ShellProvider>
   );

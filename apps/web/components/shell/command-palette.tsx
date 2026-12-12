@@ -1,7 +1,7 @@
 "use client";
 
 import { extractLinks } from "@markly/shared";
-import { FileText, Inbox, LayoutGrid, Link2, MoonStar, Search } from "lucide-react";
+import { FileText, Inbox, LayoutGrid, Link2, MoonStar, Search, UserRound } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
@@ -30,7 +30,7 @@ export function CommandPalette() {
   const [value, setValue] = useState("");
   const router = useRouter();
   const pathname = usePathname();
-  const { collections } = useShell();
+  const { collections, mode } = useShell();
   const { resolvedTheme, setTheme } = useTheme();
   const phone = useIsPhone();
 
@@ -153,6 +153,11 @@ export function CommandPalette() {
             <CommandItem value="Bookmarklet save from any website" onSelect={() => go("/bookmarklet")}>
               <Link2 /> Save from any website
             </CommandItem>
+            {mode === "supabase" && (
+              <CommandItem value="Account profile password photo" onSelect={() => go("/account")}>
+                <UserRound /> Account
+              </CommandItem>
+            )}
           </CommandGroup>
         </CommandList>
       </Command>

@@ -9,7 +9,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const repo = await getRepo();
   const [collections, counts] = await Promise.all([repo.listCollections(), repo.counts()]);
   return (
-    <AppShell collections={collections.map(toCollectionDTO)} counts={counts} mode={session.mode} email={session.email}>
+    <AppShell
+      collections={collections.map(toCollectionDTO)}
+      counts={counts}
+      mode={session.mode}
+      email={session.email}
+      name={session.name}
+      avatarUrl={session.avatarUrl}
+    >
       {children}
     </AppShell>
   );

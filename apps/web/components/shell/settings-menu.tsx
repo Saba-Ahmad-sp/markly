@@ -1,7 +1,7 @@
 "use client";
 
 import { extractLinks } from "@markly/shared";
-import { Bookmark, FileText, LogOut, Settings } from "lucide-react";
+import { Bookmark, FileText, LogOut, Settings, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { UserAvatar } from "@/components/user-avatar";
 import { signOut } from "@/lib/actions/auth";
 import { emit } from "@/lib/client/events";
 import { useShell } from "./shell-context";
@@ -53,7 +54,7 @@ export function WhatsAppImport() {
 }
 
 export function SettingsMenu({ side = "bottom" }: { side?: "top" | "bottom" | "right" }) {
-  const { mode, email } = useShell();
+  const { mode, email, name, avatarUrl } = useShell();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Settings and more" />}>
@@ -61,9 +62,17 @@ export function SettingsMenu({ side = "bottom" }: { side?: "top" | "bottom" | "r
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side={side} className="w-60">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="truncate">
-            {mode === "local" ? "Local data mode (this PC only)" : (email ?? "Signed in")}
-          </DropdownMenuLabel>
+          {mode === "local" ? (
+            <DropdownMenuLabel className="truncate">Local data mode (this PC only)</DropdownMenuLabel>
+          ) : (
+            <DropdownMenuLabel className="flex items-center gap-2.5 py-2">
+              <UserAvatar name={name} email={email} url={avatarUrl} className="size-8 text-sm" />
+              <span className="grid min-w-0">
+                <span className="truncate font-semibold text-foreground">{name ?? "Signed in"}</span>
+                <span className="truncate text-xs font-normal">{email}</span>
+              </span>
+            </DropdownMenuLabel>
+          )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={openWhatsAppImport}>
@@ -75,6 +84,9 @@ export function SettingsMenu({ side = "bottom" }: { side?: "top" | "bottom" | "r
         {mode === "supabase" && (
           <>
             <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link href="/account" />}>
+              <UserRound /> Account
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => signOut()}>
               <LogOut /> Sign out
             </DropdownMenuItem>

@@ -8,6 +8,8 @@ export interface ShellValue {
   counts: { all: number; inbox: number };
   mode: "local" | "supabase";
   email: string | null;
+  name: string | null;
+  avatarUrl: string | null;
   /** Collection the pointer is over in the sidebar (Ctrl V there saves into it). */
   hovered: React.RefObject<string | null>;
 }
